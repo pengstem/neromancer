@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/plugins/imagepicker"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
+	"github.com/pengstem/neromancer/internal/ai"
 	"github.com/pengstem/neromancer/internal/domain"
 	"github.com/pengstem/neromancer/internal/service"
 )
@@ -137,6 +138,7 @@ func specForCaptureModality(idx int) captureModeSpec {
 // expanding smoothly from originRect in window coordinates.
 func (a *App) openCaptureModal(modalityIdx int, originRect ui.Rect) {
 	a.CaptureModalityIdx = modalityIdx
+	a.CaptureSplit = true
 	a.CaptureModalOpen = true
 	a.CaptureAnim.OriginRect = originRect
 	a.CaptureAnim.OpenedFromSpace = a.ActiveSpace
@@ -560,6 +562,17 @@ func (a *App) renderDedicatedCaptureWorkspace(
 						a.renderCaptureRecallAndScene(c, pal, interactive)
 					})
 				})
+
+				if a.CaptureModalityIdx != 2 {
+					ui.Row(c).FillWidth().Padding(4, 2).Gap(12).AlignItems(ui.Center).Children(func() {
+						ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+							ui.Text(c, "切开，放进时间线").FontSize(FontBody).TextColor(pal.Ink)
+							ui.Text(c, "默认会按话题切开。关掉的话，这次只留在灵感里。").
+								FontSize(FontMeta).TextColor(pal.InkMuted)
+						})
+						mobile.Switch(c, &a.CaptureSplit).Label("切开，放进时间线")
+					})
+				}
 
 				// Bottom Primary Submit Button (AI auto-organize runs automatically by default)
 				submitBtn := ui.ButtonBase(c).Key("capture_submit")
@@ -989,13 +1002,58 @@ func (a *App) submitQuickCapture(targetNodeID string) {
 		return
 	}
 
+	splitWanted := a.CaptureSplit && modality != "image" && (in.AudioSrcPath != "" || strings.TrimSpace(in.RawText) != "")
 	if a.Deps.AI == nil || !a.Deps.AI.Configured() {
-		a.setBanner(fmt.Sprintf("已记下：《%s》", out.Node.Title))
+		if splitWanted {
+			a.setErrorBanner(ai.ErrMissingAPIKey.Error())
+		} else {
+			a.setBanner(fmt.Sprintf("已记下：《%s》", out.Node.Title))
+		}
 		return
 	}
 
 	ev := out.Evidence
 	nodeID := out.Node.ID
+	if splitWanted && a.Deps.Timeline != nil {
+		a.RunAsync("正在按话题切开…", func(ctx context.Context) error {
+			cards, placeErr := a.Deps.Timeline.Place(ctx, ev)
+			fresh := ev
+			if got, err := a.Deps.Store.GetEvidence(ev.ID); err == nil {
+				fresh = got
+			}
+			organized, mergedInto, orgErr := a.Deps.Capture.OrganizeEvidenceIntoCatalog(ctx, fresh, nodeID)
+			a.Dispatch(func() {
+				if orgErr == nil {
+					a.SelectNode(organized.ID)
+					a.TriggerGlobeCaptureRipple(organized)
+				}
+				if placeErr != nil || len(cards) == 0 {
+					return
+				}
+				seen := map[string]bool{}
+				var names []string
+				for _, card := range cards {
+					if seen[card.AxisID] {
+						continue
+					}
+					seen[card.AxisID] = true
+					names = append(names, card.EventName)
+				}
+				a.TimelineAxisID = cards[0].AxisID
+				if mergedInto != "" {
+					a.setBanner("已归入，并放进时间线：" + strings.Join(names, "、"))
+				} else {
+					a.setBanner("已放进时间线：" + strings.Join(names, "、"))
+				}
+			})
+			if orgErr != nil {
+				return orgErr
+			}
+			return placeErr
+		})
+		return
+	}
+
 	a.RunAsync("AI 正在帮你整理这条想法…", func(ctx context.Context) error {
 		organized, mergedInto, err := a.Deps.Capture.OrganizeEvidenceIntoCatalog(ctx, ev, nodeID)
 		if err != nil {

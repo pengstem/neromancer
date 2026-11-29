@@ -45,6 +45,7 @@ type Deps struct {
 	Organize *service.OrganizeService
 	Incubate *service.IncubateService
 	Share    *service.ShareService
+	Timeline *service.TimelineService
 }
 
 // App owns the reactive native UI state across Android/iOS mobile and Desktop preview.
@@ -80,6 +81,8 @@ type App struct {
 	SelectedID        string
 	SelectedEvidences []domain.RawEvidence
 	SleepInsights     []domain.SleepInsight
+	TimelineAxes      []domain.TimelineAxis
+	TimelineCards     []domain.TimelineCard
 
 	// Interactive widget states kept across frames
 	DashboardScroll  ui.ScrollState
@@ -109,6 +112,7 @@ type App struct {
 	SleepPageIdx        int
 	ShareModalOpen      bool
 	QuickOrbOverlayOpen bool
+	TimelineOpen        bool
 
 	// Capture form state
 	CaptureModalityIdx int // 0=voice, 1=text, 2=image
@@ -119,6 +123,7 @@ type App struct {
 	CaptureSceneMood   string
 	CaptureSceneMusic  string
 	CaptureShowScene   bool
+	CaptureSplit       bool
 	CaptureRecallHits  []domain.RecallMatch
 	AppendEvidenceText string
 
@@ -148,6 +153,23 @@ type App struct {
 
 	// Decoded image cache for RawEvidence previews
 	imgCache map[string]ui.ImageSource
+
+	TimelineAxisID         string
+	TimelineSearchOpen     bool
+	TimelineSearch         string
+	TimelinePostOpen       bool
+	TimelineFocusCardID    string
+	TimelineDrawerOpen     bool
+	TimelineChatDraft      string
+	TimelineChatAnswer     string
+	TimelinePortrait       string
+	TimelinePortraitAsk    bool
+	FocusEvidenceID        string
+	TimelineScroll         ui.ScrollState
+	TimelinePostScroll     ui.ScrollState
+	TimelineSectionHandles map[string]*ui.Handle
+	TimelineTitlePtrs      map[string]*string
+	TimelineDialHandle     ui.Handle
 }
 
 // NewApp constructs the reactive App state using Android Material mobile styling.
@@ -159,6 +181,7 @@ func NewApp(deps Deps) (*App, error) {
 		ActiveSpace:        SpaceDashboard,
 		ArchiveMode:        ArchiveCards,
 		CaptureModalityIdx: 1,
+		CaptureSplit:       true,
 		NodeByID:           make(map[string]domain.IdeaNode),
 		EvCounts:           make(map[string]int),
 		Children:           make(map[string][]string),
@@ -274,6 +297,21 @@ func (a *App) ReloadVault() error {
 		a.SleepPageIdx = 0
 	}
 	a.DashboardDigest = a.Deps.Organize.BuildDashboardDigest(a.Nodes, a.EvCounts, a.SleepInsights)
+	if a.Deps.Store != nil {
+		if axes, err := a.Deps.Store.ListAxes(); err == nil {
+			a.TimelineAxes = axes
+		}
+		if cards, err := a.Deps.Store.ListCards(); err == nil {
+			a.TimelineCards = cards
+		}
+	}
+	if !a.timelineHasAxis(a.TimelineAxisID) {
+		if len(a.TimelineAxes) > 0 {
+			a.TimelineAxisID = a.TimelineAxes[0].ID
+		} else {
+			a.TimelineAxisID = ""
+		}
+	}
 	return nil
 }
 
@@ -584,6 +622,7 @@ func (a *App) RootView(c *ui.Context) {
 		// Mobile-friendly bottom sheets & full-screen capture morph layer
 		ui.Box(c).Key("modal_slot_detail").Children(func() { a.renderDetailSheet(c) })
 		a.renderCaptureModal(c)
+		a.renderTimeline(c)
 		ui.Box(c).Key("modal_slot_evidence").Children(func() { a.renderEvidenceModal(c) })
 		ui.Box(c).Key("modal_slot_settings").Children(func() { a.renderSettingsModal(c) })
 		ui.Box(c).Key("modal_slot_share").Children(func() { a.renderShareModal(c) })

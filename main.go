@@ -82,6 +82,7 @@ func main() {
 			Organize: service.NewOrganizeService(st),
 			Incubate: service.NewIncubateService(st, aiClient),
 			Share:    service.NewShareService(st, cfg.ExportDir()),
+			Timeline: service.NewTimelineService(st, aiClient),
 		})
 		if err != nil {
 			log.Fatalf("初始化应用状态失败: %v", err)

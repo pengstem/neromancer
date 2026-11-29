@@ -21,12 +21,14 @@ import (
 var ErrNotFound = errors.New("record not found")
 
 type vaultData struct {
-	Version       string                     `json:"version"`
-	Nodes         map[string]domain.IdeaNode `json:"nodes"`
-	Evidences     []domain.RawEvidence       `json:"evidences"`
-	SleepInsights []domain.SleepInsight      `json:"sleep_insights"`
-	RoamSlices    map[string]domain.RoamSlice `json:"roam_slices"`
-	Settings      map[string]string          `json:"settings"`
+	Version       string                         `json:"version"`
+	Nodes         map[string]domain.IdeaNode     `json:"nodes"`
+	Evidences     []domain.RawEvidence           `json:"evidences"`
+	SleepInsights []domain.SleepInsight          `json:"sleep_insights"`
+	RoamSlices    map[string]domain.RoamSlice    `json:"roam_slices"`
+	Settings      map[string]string              `json:"settings"`
+	TimelineAxes  map[string]domain.TimelineAxis `json:"timeline_axes,omitempty"`
+	TimelineCards []domain.TimelineCard          `json:"timeline_cards,omitempty"`
 }
 
 func newVaultData() vaultData {
@@ -100,6 +102,9 @@ func (s *Store) ensureMapsLocked() {
 	}
 	if s.data.Settings == nil {
 		s.data.Settings = make(map[string]string)
+	}
+	if s.data.TimelineAxes == nil {
+		s.data.TimelineAxes = make(map[string]domain.TimelineAxis)
 	}
 }
 

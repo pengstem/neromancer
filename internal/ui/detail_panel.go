@@ -90,6 +90,7 @@ func (a *App) renderDetailContent(c *ui.Context) {
 				mobile.Ink(evBtn)
 				evBtn.OnClick(func() {
 					mygo.Haptics.Selection()
+					a.FocusEvidenceID = ""
 					a.EvidenceModalOpen = true
 				}).Children(func() {
 					ui.Icon(c, IconArchive).Size(14, 14).TextColor(pal.Card)
@@ -229,12 +230,23 @@ func (a *App) renderEvidenceModal(c *ui.Context) {
 				CloseKey: "ev_close",
 				OnClose: func() {
 					a.EvidenceModalOpen = false
+					a.FocusEvidenceID = ""
 				},
 			})
 
 			ui.Scroll(c).Grow(1).Basis(0).MinHeight(0).FillWidth().Children(func() {
 				ui.Column(c).FillWidth().Gap(4).Padding(2, 0, 8, 0).Children(func() {
-					for i, ev := range a.SelectedEvidences {
+					evidences := a.SelectedEvidences
+					if a.FocusEvidenceID != "" {
+						var one []domain.RawEvidence
+						for _, ev := range evidences {
+							if ev.ID == a.FocusEvidenceID {
+								one = append(one, ev)
+							}
+						}
+						evidences = one
+					}
+					for i, ev := range evidences {
 						item := ev
 						modIcon, modLabel := detailModalityMeta(item.Modality)
 						if i > 0 {
