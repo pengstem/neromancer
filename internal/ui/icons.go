@@ -46,6 +46,7 @@ var (
 	IconCollide       = mustIconSVG(`<path d="M13 3 5 14h6l-1 7 9-11h-6V3Z"/>`)
 	IconSearch        = mustIconSVG(`<circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.2" y2="16.2"/>`)
 	IconTimeline      = mustIconSVG(`<line x1="12" y1="3.5" x2="12" y2="20.5"/><circle cx="12" cy="7" r="1.7"/><circle cx="8.2" cy="12" r="1.7"/><circle cx="15.8" cy="17" r="1.7"/>`)
+	IconBench         = mustIconSVG(`<rect x="4" y="5" width="16" height="11" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/>`)
 	IconBubble        = mustIconSVG(`<path d="M5 6.5h14a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2H9l-4 3v-3H5a2 2 0 0 1-2-2V8.5a2 2 0 0 1 2-2Z"/>`)
 	IconMoon          = mustIconSVG(`<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>`)
 	IconSliders       = mustIconSVG(`<line x1="4" y1="7" x2="7" y2="7"/><line x1="11.5" y1="7" x2="20" y2="7"/><circle cx="9.25" cy="7" r="2.25"/><line x1="4" y1="17" x2="12.5" y2="17"/><line x1="17" y1="17" x2="20" y2="17"/><circle cx="14.75" cy="17" r="2.25"/>`)

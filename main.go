@@ -72,6 +72,8 @@ func main() {
 
 		mm := media.NewManager(cfg.AudioDir(), cfg.ImageDir())
 		aiClient := ai.NewClient(cfg.DeepSeekBaseURL, cfg.DeepSeekAPIKey, cfg.DeepSeekModel)
+		visual := service.NewMockVisualService()
+		visual.KeepIn(st)
 
 		created, err := appui.NewApp(appui.Deps{
 			Config:   cfg,
@@ -83,6 +85,7 @@ func main() {
 			Incubate: service.NewIncubateService(st, aiClient),
 			Share:    service.NewShareService(st, cfg.ExportDir()),
 			Timeline: service.NewTimelineService(st, aiClient),
+			Visual:   visual,
 		})
 		if err != nil {
 			log.Fatalf("初始化应用状态失败: %v", err)

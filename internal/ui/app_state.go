@@ -46,6 +46,7 @@ type Deps struct {
 	Incubate *service.IncubateService
 	Share    *service.ShareService
 	Timeline *service.TimelineService
+	Visual   service.VisualService
 }
 
 // App owns the reactive native UI state across Android/iOS mobile and Desktop preview.
@@ -170,6 +171,29 @@ type App struct {
 	TimelineSectionHandles map[string]*ui.Handle
 	TimelineTitlePtrs      map[string]*string
 	TimelineDialHandle     ui.Handle
+
+	WorkbenchOpen        bool
+	WorkbenchFull        bool
+	WorkbenchBusy        bool
+	WorkbenchPlaying     bool
+	WorkbenchRetryRevise bool
+	WorkbenchDraft       string
+	WorkbenchLastPrompt  string
+	WorkbenchNote        string
+	WorkbenchTaskID      string
+	WorkbenchStatus      domain.VisualStatus
+	WorkbenchArtifact    domain.VisualArtifact
+	WorkbenchFrame       int
+	WorkbenchZoom        float32
+	WorkbenchPanX        float32
+	WorkbenchPanY        float32
+	WorkbenchDialHandle  ui.Handle
+	workbenchGen         int
+	workbenchStop        context.CancelFunc
+	workbenchTick        time.Time
+	workbenchDrag        bool
+	workbenchLastX       float32
+	workbenchLastY       float32
 }
 
 // NewApp constructs the reactive App state using Android Material mobile styling.
@@ -191,6 +215,15 @@ func NewApp(deps Deps) (*App, error) {
 		SettingsModel:      deps.Config.DeepSeekModel,
 		Pulse:              newPulseViewState(),
 		OrbDial:            OrbDialState{HoverIdx: -1},
+		WorkbenchZoom:      1,
+	}
+
+	if a.Deps.Visual == nil {
+		mock := service.NewMockVisualService()
+		if deps.Store != nil {
+			mock.KeepIn(deps.Store)
+		}
+		a.Deps.Visual = mock
 	}
 
 	if deps.Share != nil {
@@ -623,6 +656,7 @@ func (a *App) RootView(c *ui.Context) {
 		ui.Box(c).Key("modal_slot_detail").Children(func() { a.renderDetailSheet(c) })
 		a.renderCaptureModal(c)
 		a.renderTimeline(c)
+		a.renderWorkbench(c)
 		ui.Box(c).Key("modal_slot_evidence").Children(func() { a.renderEvidenceModal(c) })
 		ui.Box(c).Key("modal_slot_settings").Children(func() { a.renderSettingsModal(c) })
 		ui.Box(c).Key("modal_slot_share").Children(func() { a.renderShareModal(c) })

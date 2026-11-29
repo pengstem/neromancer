@@ -21,14 +21,15 @@ import (
 var ErrNotFound = errors.New("record not found")
 
 type vaultData struct {
-	Version       string                         `json:"version"`
-	Nodes         map[string]domain.IdeaNode     `json:"nodes"`
-	Evidences     []domain.RawEvidence           `json:"evidences"`
-	SleepInsights []domain.SleepInsight          `json:"sleep_insights"`
-	RoamSlices    map[string]domain.RoamSlice    `json:"roam_slices"`
-	Settings      map[string]string              `json:"settings"`
-	TimelineAxes  map[string]domain.TimelineAxis `json:"timeline_axes,omitempty"`
-	TimelineCards []domain.TimelineCard          `json:"timeline_cards,omitempty"`
+	Version       string                           `json:"version"`
+	Nodes         map[string]domain.IdeaNode       `json:"nodes"`
+	Evidences     []domain.RawEvidence             `json:"evidences"`
+	SleepInsights []domain.SleepInsight            `json:"sleep_insights"`
+	RoamSlices    map[string]domain.RoamSlice      `json:"roam_slices"`
+	Settings      map[string]string                `json:"settings"`
+	TimelineAxes  map[string]domain.TimelineAxis   `json:"timeline_axes,omitempty"`
+	TimelineCards []domain.TimelineCard            `json:"timeline_cards,omitempty"`
+	Visuals       map[string]domain.VisualArtifact `json:"visuals,omitempty"`
 }
 
 func newVaultData() vaultData {
@@ -105,6 +106,9 @@ func (s *Store) ensureMapsLocked() {
 	}
 	if s.data.TimelineAxes == nil {
 		s.data.TimelineAxes = make(map[string]domain.TimelineAxis)
+	}
+	if s.data.Visuals == nil {
+		s.data.Visuals = make(map[string]domain.VisualArtifact)
 	}
 }
 

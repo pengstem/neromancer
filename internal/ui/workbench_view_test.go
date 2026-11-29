@@ -1,0 +1,116 @@
+package ui
+
+import (
+	"testing"
+	"time"
+
+	"github.com/pengstem/neromancer/internal/service"
+	"github.com/pengstem/neromancer/internal/store"
+)
+
+func TestWorkbenchDialSitsLeftOfTheTimeline(t *testing.T) {
+	if !hitSideDial(-84, 27, 1) {
+		t.Fatal("timeline circle")
+	}
+	if hitSideDial(-84, 27, 2) {
+		t.Fatal("workbench circle should not cover the timeline circle")
+	}
+	if !hitSideDial(-144, 27, 2) {
+		t.Fatal("workbench circle")
+	}
+	if hitSideDial(27, 27, 1) || hitSideDial(27, 27, 2) {
+		t.Fatal("neither circle should cover the plus")
+	}
+}
+
+func TestWorkbenchReviseShowsADifferentVase(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mock := service.NewMockVisualService()
+	mock.Delay = 0
+	deps := newOnboardingTestDeps(t, st, "https://api.deepseek.com", "sk-test")
+	deps.Visual = mock
+	app, err := NewApp(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.openWorkbench()
+	app.WorkbenchDraft = "画一个蓝色花瓶，插着郁金香"
+	app.submitWorkbench()
+	waitWorkbench(t, app)
+
+	tt := newFastTester(app.RootView, 412, 892)
+	settleAudit(tt)
+	if !tt.HasText("钴蓝花瓶，三朵郁金香") {
+		t.Fatalf("first vase missing, texts=%v", tt.Texts())
+	}
+
+	app.WorkbenchDraft = "换成琥珀色，画五朵"
+	app.submitWorkbench()
+	waitWorkbench(t, app)
+	settleAudit(tt)
+	if !tt.HasText("琥珀花瓶，五朵郁金香") || !tt.HasText("第2版") {
+		t.Fatalf("revised vase missing, texts=%v", tt.Texts())
+	}
+	if err := tt.Click("第1版"); err != nil {
+		t.Fatal(err)
+	}
+	settleAudit(tt)
+	if !tt.HasText("钴蓝花瓶，三朵郁金香") {
+		t.Fatalf("rollback should show the first vase, texts=%v", tt.Texts())
+	}
+}
+
+func TestWorkbenchLessonSteps(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mock := service.NewMockVisualService()
+	mock.Delay = 0
+	deps := newOnboardingTestDeps(t, st, "https://api.deepseek.com", "sk-test")
+	deps.Visual = mock
+	app, err := NewApp(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.openWorkbench()
+	app.WorkbenchDraft = "演示一下全排列"
+	app.submitWorkbench()
+	waitWorkbench(t, app)
+
+	tt := newFastTester(app.RootView, 412, 892)
+	settleAudit(tt)
+	if !tt.HasText("从空序列开始，三个都还在旁边") {
+		t.Fatalf("first step missing, texts=%v", tt.Texts())
+	}
+	if err := tt.Click("下一步"); err != nil {
+		t.Fatal(err)
+	}
+	settleAudit(tt)
+	if !tt.HasText("先拿走 1") {
+		t.Fatalf("next step missing, texts=%v", tt.Texts())
+	}
+	if err := tt.Click("播放"); err != nil {
+		t.Fatal(err)
+	}
+	settleAudit(tt)
+	if !app.WorkbenchPlaying {
+		t.Fatal("play should start")
+	}
+}
+
+func waitWorkbench(t *testing.T, app *App) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		app.FlushPending()
+		if !app.WorkbenchBusy {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("workbench still drawing")
+}

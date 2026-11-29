@@ -36,6 +36,7 @@ func (a *App) currentTimelineAxis() (domain.TimelineAxis, bool) {
 }
 
 func (a *App) openTimeline() {
+	a.WorkbenchOpen = false
 	a.closeOrbDials()
 	a.TimelineOpen = true
 	a.TimelinePostOpen = false

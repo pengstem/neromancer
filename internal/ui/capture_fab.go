@@ -319,7 +319,7 @@ func captureFabAnchorPads(phone bool, bottomSafe float32) (rightPad, bottomPad f
 }
 
 func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archiveProgress float32) {
-	if a.TimelineOpen || a.DetailSheetOpen || a.EvidenceModalOpen || a.SettingsModalOpen || a.ShareModalOpen {
+	if a.TimelineOpen || a.WorkbenchOpen || a.DetailSheetOpen || a.EvidenceModalOpen || a.SettingsModalOpen || a.ShareModalOpen {
 		return
 	}
 	if a.CaptureModalOpen && a.CaptureAnim.Phase == CaptureAnimOpen {
@@ -648,10 +648,12 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 					}
 					held := !d.DownAt.IsZero() && now.Sub(d.DownAt) >= orbDialHoldThreshold
 					hit := hitOrbDialOption(ev.X, ev.Y, len(activeOptions))
-					if !inArchive && hitTimelineDial(ev.X, ev.Y) {
+					if !inArchive && hitWorkbenchDial(ev.X, ev.Y) {
+						hit = workbenchDialHover
+					} else if !inArchive && hitTimelineDial(ev.X, ev.Y) {
 						hit = timelineDialHover
 					}
-					if !d.Scrubbing && (moved >= 6 || held || hit >= 0 || hit == timelineDialHover) {
+					if !d.Scrubbing && (moved >= 6 || held || hit >= 0 || hit == timelineDialHover || hit == workbenchDialHover) {
 						d.Scrubbing = true
 						if !dialOpen {
 							mygo.Haptics.Medium()
@@ -665,7 +667,7 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 						}
 						if hit != d.HoverIdx {
 							d.HoverIdx = hit
-							if hit >= 0 || hit == timelineDialHover {
+							if hit >= 0 || hit == timelineDialHover || hit == workbenchDialHover {
 								mygo.Haptics.Selection()
 							}
 						}
@@ -682,7 +684,9 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 					hoverIdx := d.HoverIdx
 					if dialOpen && hoverIdx < 0 && wasScrubbing {
 						hoverIdx = hitOrbDialOption(ev.X, ev.Y, len(activeOptions))
-						if !inArchive && hitTimelineDial(ev.X, ev.Y) {
+						if !inArchive && hitWorkbenchDial(ev.X, ev.Y) {
+							hoverIdx = workbenchDialHover
+						} else if !inArchive && hitTimelineDial(ev.X, ev.Y) {
 							hoverIdx = timelineDialHover
 						}
 					}
@@ -695,6 +699,11 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 						if !wasOpen {
 							setDialOpen(false)
 						}
+						return true
+					}
+					if dialOpen && hoverIdx == workbenchDialHover {
+						mygo.Haptics.Selection()
+						a.openWorkbench()
 						return true
 					}
 					if dialOpen && hoverIdx == timelineDialHover {
@@ -771,5 +780,6 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 
 	if !inArchive {
 		a.renderTimelineDialButton(c, rightPad, bottomPad)
+		a.renderWorkbenchDialButton(c, rightPad, bottomPad)
 	}
 }
