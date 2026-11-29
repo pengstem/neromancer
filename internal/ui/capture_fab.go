@@ -104,11 +104,7 @@ func archiveOptionSpec(altMode ArchiveViewMode, a *App) orbDialOption {
 const timelineDialHover = -2
 
 func hitTimelineDial(localX, localY float32) bool {
-	cx := -(orbDialItemSize + orbDialGap + orbDialItemSize*0.5)
-	cy := orbDialMainSize * 0.5
-	dx := localX - cx
-	dy := localY - cy
-	return dx*dx+dy*dy <= 30*30
+	return hitSideDial(localX, localY, 1)
 }
 
 func (a *App) renderTimelineDialButton(c *ui.Context, rightPad, bottomPad float32) {
@@ -121,9 +117,9 @@ func (a *App) renderTimelineDialButton(c *ui.Context, rightPad, bottomPad float3
 		Spring: ui.SpringOptions{Duration: 370 * time.Millisecond, Bounce: 0.14},
 	})
 	alpha := clamp01f(prog * 1.35)
-	// Rest just clear of the seal, then slide left by one circle. It never covers the plus.
+	// Rest just clear of the seal, then sit one small gap left of the plus.
 	startRight := rightPad + orbDialMainSize
-	openRight := startRight + orbDialItemSize + orbDialGap
+	openRight := startRight + orbDialGap
 	right := startRight + (openRight-startRight)*prog
 	bottom := bottomPad + (orbDialMainSize-orbDialItemSize)*0.5
 

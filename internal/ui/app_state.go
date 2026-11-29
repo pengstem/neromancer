@@ -456,7 +456,13 @@ func (a *App) refreshSelectedDetails() {
 func (a *App) SelectNode(id string) {
 	a.SelectedID = id
 	if n, ok := a.NodeByID[id]; ok && a.Pulse.CollapsedFolders != nil {
-		delete(a.Pulse.CollapsedFolders, domain.ResolveIdeaFolder(n))
+		folder := domain.ResolveIdeaFolder(n)
+		delete(a.Pulse.CollapsedFolders, folder)
+		if a.Pulse.GraphFolder != folder {
+			a.Pulse.GraphFolder = folder
+			a.Pulse.PanX = 0
+			a.Pulse.PanY = 0
+		}
 	}
 	a.refreshSelectedDetails()
 }

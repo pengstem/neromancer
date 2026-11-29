@@ -9,13 +9,13 @@ import (
 )
 
 func TestWorkbenchDialSitsLeftOfTheTimeline(t *testing.T) {
-	if !hitSideDial(-84, 27, 1) {
+	if !hitSideDial(-36, 27, 1) {
 		t.Fatal("timeline circle")
 	}
-	if hitSideDial(-84, 27, 2) {
+	if hitSideDial(-36, 27, 2) {
 		t.Fatal("workbench circle should not cover the timeline circle")
 	}
-	if !hitSideDial(-144, 27, 2) {
+	if !hitSideDial(-96, 27, 2) {
 		t.Fatal("workbench circle")
 	}
 	if hitSideDial(27, 27, 1) || hitSideDial(27, 27, 2) {

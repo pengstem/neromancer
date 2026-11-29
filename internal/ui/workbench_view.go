@@ -18,7 +18,7 @@ func hitSideDial(localX, localY float32, slots int) bool {
 	if slots < 1 {
 		return false
 	}
-	cx := -(float32(slots)*(orbDialItemSize+orbDialGap) + orbDialItemSize*0.5)
+	cx := -(orbDialGap + orbDialItemSize*0.5 + float32(slots-1)*(orbDialItemSize+orbDialGap))
 	cy := orbDialMainSize * 0.5
 	dx := localX - cx
 	dy := localY - cy
@@ -582,7 +582,7 @@ func (a *App) renderWorkbenchDialButton(c *ui.Context, rightPad, bottomPad float
 	})
 	alpha := clamp01f(prog * 1.35)
 	startRight := rightPad + orbDialMainSize
-	openRight := startRight + 2*(orbDialItemSize+orbDialGap)
+	openRight := startRight + orbDialGap + orbDialItemSize + orbDialGap
 	right := startRight + (openRight-startRight)*prog
 	bottom := bottomPad + (orbDialMainSize-orbDialItemSize)*0.5
 

@@ -56,6 +56,7 @@ type PulseViewState struct {
 	SplitRatio float32 // fraction of body height given to Graph stage (0.26 .. 0.68)
 
 	FocusedTag       string
+	GraphFolder      string
 	CollapsedFolders map[string]bool
 	TreeScroll       ui.ScrollState
 
@@ -281,76 +282,29 @@ func (a *App) stepPulsePhysics(
 	fx := make([]float64, n)
 	fy := make([]float64, n)
 
-	// Spring attraction to each node's island equilibrium rest position (near-critically damped)
-	anchorStiff := 24.0
-	if p.Dragging && p.DraggingNodeIdx >= 0 {
-		// Loosen equilibrium tether on same-island nodes so dragged island stretches organically!
-		anchorStiff = 6.5
-	}
-	draggedIsland := -1
-	if p.Dragging && p.DraggingNodeIdx >= 0 && p.DraggingNodeIdx < n {
-		draggedIsland = pg.Nodes[p.DraggingNodeIdx].IslandID
-	}
-
+	// Each point stays tied to its laid-out place. Dragging only borrows the neighbors a little.
+	const anchorStiff = 32.0
 	for i, nd := range pg.Nodes {
 		if p.SimNodes[i].Pinned {
 			continue
 		}
-		k := anchorStiff
-		if draggedIsland >= 0 && nd.IslandID != draggedIsland {
-			k = 26.0 // Unrelated islands stay peacefully anchored in their own territory
-		}
-		fx[i] += (nd.X - p.SimNodes[i].X) * k
-		fy[i] += (nd.Y - p.SimNodes[i].Y) * k
+		fx[i] += (nd.X - p.SimNodes[i].X) * anchorStiff
+		fy[i] += (nd.Y - p.SimNodes[i].Y) * anchorStiff
 	}
-
-	// Live Hooke springs along connected edges so pulling one node tugs its whole island!
-	for _, e := range pg.Edges {
-		u, v := e.U, e.V
-		if u >= n || v >= n {
-			continue
-		}
-		restDX := pg.Nodes[v].X - pg.Nodes[u].X
-		restDY := pg.Nodes[v].Y - pg.Nodes[u].Y
-		restLen := math.Hypot(restDX, restDY)
-
-		curDX := p.SimNodes[v].X - p.SimNodes[u].X
-		curDY := p.SimNodes[v].Y - p.SimNodes[u].Y
-		curLen := math.Hypot(curDX, curDY) + 0.0001
-
-		stretch := (curLen - restLen) * 36.0
-		sx := (curDX / curLen) * stretch
-		sy := (curDY / curLen) * stretch
-		if !p.SimNodes[u].Pinned {
-			fx[u] += sx
-			fy[u] += sy
-		}
-		if !p.SimNodes[v].Pinned {
-			fx[v] -= sx
-			fy[v] -= sy
-		}
-	}
-
-	// Soft short-range collision separation preventing dots from sitting directly on top of each other
-	for i := 0; i < n; i++ {
-		for j := i + 1; j < n; j++ {
-			dx := p.SimNodes[i].X - p.SimNodes[j].X
-			dy := p.SimNodes[i].Y - p.SimNodes[j].Y
-			d2 := dx*dx + dy*dy
-			if d2 > 0.006 || d2 < 1e-7 {
+	if p.Dragging && p.DraggingNodeIdx >= 0 && p.DraggingNodeIdx < n {
+		src := p.SimNodes[p.DraggingNodeIdx]
+		for _, e := range pg.Edges {
+			other := -1
+			if e.U == p.DraggingNodeIdx {
+				other = e.V
+			} else if e.V == p.DraggingNodeIdx {
+				other = e.U
+			}
+			if other < 0 || other >= n || p.SimNodes[other].Pinned {
 				continue
 			}
-			d := math.Sqrt(d2)
-			rep := (0.006 - d2) * 22.0
-			rx, ry := (dx/d)*rep, (dy/d)*rep
-			if !p.SimNodes[i].Pinned {
-				fx[i] += rx
-				fy[i] += ry
-			}
-			if !p.SimNodes[j].Pinned {
-				fx[j] -= rx
-				fy[j] -= ry
-			}
+			fx[other] += (src.X - p.SimNodes[other].X) * 6.0
+			fy[other] += (src.Y - p.SimNodes[other].Y) * 6.0
 		}
 	}
 
@@ -366,6 +320,12 @@ func (a *App) stepPulsePhysics(
 			sn.VY = (sn.VY + fy[i]*dt) * damping
 			sn.X = min(0.95, max(0.05, sn.X+sn.VX*dt))
 			sn.Y = min(0.93, max(0.07, sn.Y+sn.VY*dt))
+			if i != p.DraggingNodeIdx {
+				const tugLimit = 0.02
+				rest := pg.Nodes[i]
+				sn.X = min(rest.X+tugLimit, max(rest.X-tugLimit, sn.X))
+				sn.Y = min(rest.Y+tugLimit, max(rest.Y-tugLimit, sn.Y))
+			}
 			totalSpeed += math.Hypot(sn.VX, sn.VY)
 		} else {
 			sn.VX = 0
@@ -476,6 +436,81 @@ type projectedPulseVertex struct {
 	IsFocus   bool
 	IsNeigh   bool
 	InBounds  bool
+	Visible   bool
+}
+
+type pulseFit struct {
+	midX, midY   float64
+	spanX, spanY float64
+}
+
+func folderFit(pg service.PulseGraph, visible map[int]bool) pulseFit {
+	minX, maxX := math.MaxFloat64, -math.MaxFloat64
+	minY, maxY := math.MaxFloat64, -math.MaxFloat64
+	n := 0
+	for i, nd := range pg.Nodes {
+		if !visible[i] {
+			continue
+		}
+		n++
+		minX = math.Min(minX, nd.X)
+		maxX = math.Max(maxX, nd.X)
+		minY = math.Min(minY, nd.Y)
+		maxY = math.Max(maxY, nd.Y)
+	}
+	if n == 0 {
+		return pulseFit{midX: 0.5, midY: 0.48, spanX: 1, spanY: 1}
+	}
+	if n == 1 {
+		return pulseFit{midX: minX, midY: minY, spanX: 0.72, spanY: 0.72}
+	}
+	spanX := math.Max(0.20, (maxX-minX)*1.15)
+	spanY := math.Max(0.20, (maxY-minY)*1.15)
+	return pulseFit{
+		midX:  (minX + maxX) * 0.5,
+		midY:  (minY + maxY) * 0.5,
+		spanX: spanX,
+		spanY: spanY,
+	}
+}
+
+func (a *App) activePulseFolder(pg service.PulseGraph) string {
+	if len(pg.Folders) == 0 {
+		return ""
+	}
+	for _, folder := range pg.Folders {
+		if folder.Name == a.Pulse.GraphFolder {
+			return folder.Name
+		}
+	}
+	return pg.Folders[0].Name
+}
+
+func pulseVisibleSet(pg service.PulseGraph, folder string) map[int]bool {
+	vis := make(map[int]bool, len(pg.Nodes))
+	if folder == "" {
+		for i := range pg.Nodes {
+			vis[i] = true
+		}
+		return vis
+	}
+	for i, nd := range pg.Nodes {
+		if nd.Kind != "tag" && nd.Folder == folder {
+			vis[i] = true
+		}
+	}
+	for _, e := range pg.Edges {
+		if e.U < 0 || e.V < 0 || e.U >= len(pg.Nodes) || e.V >= len(pg.Nodes) {
+			continue
+		}
+		if pg.Nodes[e.U].Kind == "tag" && vis[e.V] {
+			vis[e.U] = true
+		}
+		if pg.Nodes[e.V].Kind == "tag" && vis[e.U] {
+			vis[e.V] = true
+		}
+	}
+	return vis
 }
 
 func (a *App) renderObsidianGraphStage(c *ui.Context, pg service.PulseGraph, estW, stageH float32, phone bool) {
@@ -547,11 +582,13 @@ func (a *App) renderObsidianGraphStage(c *ui.Context, pg service.PulseGraph, est
 	usableW := stageW * 0.84
 	usableH := stageH * 0.80
 
+	visible := pulseVisibleSet(pg, a.activePulseFolder(pg))
+	fit := folderFit(pg, visible)
 	proj := make([]projectedPulseVertex, len(pg.Nodes))
 	for i, nd := range pg.Nodes {
 		sn := a.Pulse.SimNodes[i]
-		sx := cx + (float32(sn.X)-0.5)*usableW*zoom + panX
-		sy := cy + (float32(sn.Y)-0.48)*usableH*zoom + panY
+		sx := cx + float32((sn.X-fit.midX)/fit.spanX)*usableW*zoom + panX
+		sy := cy + float32((sn.Y-fit.midY)/fit.spanY)*usableH*zoom + panY
 
 		isFoc := i == focusIdx
 		isNei := neighMap[i]
@@ -580,6 +617,7 @@ func (a *App) renderObsidianGraphStage(c *ui.Context, pg service.PulseGraph, est
 			IsFocus:   isFoc,
 			IsNeigh:   isNei,
 			InBounds:  sx >= 6 && sx <= stageW-6 && sy >= 8 && sy <= stageH-8,
+			Visible:   visible[i],
 		}
 	}
 	a.Pulse.LastStageBounds = bounds
@@ -597,7 +635,7 @@ func (a *App) renderObsidianGraphStage(c *ui.Context, pg service.PulseGraph, est
 		Bounds: &ui.Rect{},
 		Rigid:  true,
 	}).HandleInput(func(ev ui.InputEvent) bool {
-		return a.handlePulseGraphInput(ev, pg, proj, stageW, stageH, cx, cy, usableW, usableH, zoom, phone)
+		return a.handlePulseGraphInput(ev, pg, proj, stageW, stageH, cx, cy, usableW, usableH, zoom, phone, fit)
 	}).Children(func() {
 		// Child canvas layer so stage.Clip() clips panned/zoomed edges and vertices strictly inside the rounded card
 		// (Element.Draw runs before Element.Clip in mygo/ui, whereas Children run inside Clip + under borderOver).
@@ -750,6 +788,7 @@ func (a *App) handlePulseGraphInput(
 	proj []projectedPulseVertex,
 	stageW, stageH, cx, cy, usableW, usableH, zoom float32,
 	phone bool,
+	fit pulseFit,
 ) bool {
 	p := &a.Pulse
 	switch ev.Kind {
@@ -809,8 +848,8 @@ func (a *App) handlePulseGraphInput(
 		if p.DragMoved {
 			if p.DraggingNodeIdx >= 0 && p.DraggingNodeIdx < len(p.SimNodes) && usableW > 1 && usableH > 1 {
 				// Signature Obsidian node drag: move the grabbed vertex directly, elastically pulling its island!
-				nx := float64((ev.X-cx-p.PanX)/(usableW*zoom)) + 0.5
-				ny := float64((ev.Y-cy-p.PanY)/(usableH*zoom)) + 0.48
+				nx := fit.midX + float64((ev.X-cx-p.PanX)/(usableW*zoom))*fit.spanX
+				ny := fit.midY + float64((ev.Y-cy-p.PanY)/(usableH*zoom))*fit.spanY
 				p.SimNodes[p.DraggingNodeIdx].X = min(0.95, max(0.05, nx))
 				p.SimNodes[p.DraggingNodeIdx].Y = min(0.93, max(0.07, ny))
 			} else {
@@ -887,7 +926,7 @@ func hitTestPulseVertex(proj []projectedPulseVertex, x, y, stageW, stageH float3
 	bestIdx := -1
 	bestScore := float32(9999)
 	for _, pv := range proj {
-		if pv.SX < -4 || pv.SX > stageW+4 || pv.SY < -4 || pv.SY > stageH+4 {
+		if !pv.Visible || pv.SX < -4 || pv.SX > stageW+4 || pv.SY < -4 || pv.SY > stageH+4 {
 			continue
 		}
 		dx := pv.SX - x
@@ -991,7 +1030,7 @@ func drawPulseObsidianMesh(
 	p.Clip(clipRect, max(0, RadiusCard-1), func() {
 		// 1. Razor-straight hairline edges (only within connected islands — zero forced cross-island lines!)
 		for _, e := range edges {
-			if e.U >= len(proj) || e.V >= len(proj) {
+			if e.U >= len(proj) || e.V >= len(proj) || !proj[e.U].Visible || !proj[e.V].Visible {
 				continue
 			}
 			ux, uy := animX[e.U], animY[e.U]
@@ -1023,6 +1062,9 @@ func drawPulseObsidianMesh(
 
 		// 2. Crisp mineral-colored vertices on Apple white canvas with breathing focus aura
 		for i, pv := range proj {
+			if !pv.Visible {
+				continue
+			}
 			nx, ny := animX[i], animY[i]
 			if nx < minX || nx > maxX || ny < minY || ny > maxY {
 				continue
@@ -1084,32 +1126,32 @@ func drawPulseObsidianMesh(
 func renderPulsePlainLabels(c *ui.Context, stageW, stageH, zoom float32, proj []projectedPulseVertex, focusAccent ui.Color, hasBottomChip bool) {
 	var order []int
 	for i, pv := range proj {
-		if pv.IsFocus && pv.InBounds {
+		if pv.Visible && pv.IsFocus && pv.InBounds {
 			order = append(order, i)
 		}
 	}
 	for i, pv := range proj {
-		if !pv.IsFocus && pv.Node.Kind == "note" && pv.Node.IsHub && pv.InBounds {
+		if pv.Visible && !pv.IsFocus && pv.Node.Kind == "note" && pv.Node.IsHub && pv.InBounds {
 			order = append(order, i)
 		}
 	}
 	if zoom >= 0.85 {
 		for i, pv := range proj {
-			if !pv.IsFocus && !(pv.Node.Kind == "note" && pv.Node.IsHub) && pv.Node.Kind == "note" && pv.InBounds {
+			if pv.Visible && !pv.IsFocus && !(pv.Node.Kind == "note" && pv.Node.IsHub) && pv.Node.Kind == "note" && pv.InBounds {
 				order = append(order, i)
 			}
 		}
 	}
 	if zoom >= 1.15 {
 		for i, pv := range proj {
-			if !pv.IsFocus && pv.Node.Kind == "tag" && pv.InBounds {
+			if pv.Visible && !pv.IsFocus && pv.Node.Kind == "tag" && pv.InBounds {
 				order = append(order, i)
 			}
 		}
 	}
 	if zoom >= 1.55 {
 		for i, pv := range proj {
-			if !pv.IsFocus && pv.Node.Kind == "evidence" && pv.InBounds {
+			if pv.Visible && !pv.IsFocus && pv.Node.Kind == "evidence" && pv.InBounds {
 				order = append(order, i)
 			}
 		}
@@ -1187,7 +1229,7 @@ func renderPulsePlainLabels(c *ui.Context, stageW, stageH, zoom float32, proj []
 		}
 		placed = append(placed, cand)
 
-		ui.Box(c).Key("glabel_"+pv.Node.ID).
+		ui.Box(c).Key("glabel_" + pv.Node.ID).
 			Absolute().Left(lx).Top(ly).Width(estW).PassThrough().
 			Children(func() {
 				ui.Text(c, label).FontSize(fontSize).FontWeight(weight).
@@ -1281,12 +1323,22 @@ func (a *App) renderObsidianFileExplorer(c *ui.Context, pg service.PulseGraph, p
 									fCol = pal.InkSecondary
 								}
 
+								selected := fd.Name == a.activePulseFolder(pg)
+								folderBg := ui.Transparent
+								if selected {
+									folderBg = pal.SoftPanel
+								}
 								folderBtn := ui.ButtonBase(c).Key("pfolder_"+fd.Name).
 									FillWidth().Padding(6, 6).Radius(RadiusControl).
-									Background(ui.Transparent).Cursor(ui.CursorPointer).Label(fd.Name)
+									Background(folderBg).Cursor(ui.CursorPointer).Label(fd.Name)
 								mobile.Ink(folderBtn)
 								folderBtn.OnClick(func() {
 									mygo.Haptics.Selection()
+									if a.Pulse.GraphFolder != fd.Name {
+										a.Pulse.GraphFolder = fd.Name
+										a.Pulse.PanX = 0
+										a.Pulse.PanY = 0
+									}
 									a.Pulse.CollapsedFolders[fd.Name] = !a.Pulse.CollapsedFolders[fd.Name]
 								}).Children(func() {
 									ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
@@ -1318,7 +1370,7 @@ func (a *App) renderObsidianFileExplorer(c *ui.Context, pg service.PulseGraph, p
 													weight = 600
 												}
 
-												ui.Row(c).Key("pfile_wrap_"+n.ID).FillWidth().AlignItems(ui.Stretch).Children(func() {
+												ui.Row(c).Key("pfile_wrap_" + n.ID).FillWidth().AlignItems(ui.Stretch).Children(func() {
 													ui.Box(c).Width(barW).Radius(1).Background(barCol).Shrink(0)
 													fileBtn := ui.ButtonBase(c).Key("pfile_"+n.ID).
 														Grow(1).MinWidth(0).Margin(1, 0, 1, 6).Padding(6, 9).Radius(RadiusControl).

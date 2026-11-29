@@ -358,7 +358,7 @@ func layoutMultiIslandPulseGraph(pg *PulseGraph) {
 		}
 
 		// Seed deterministic positions around this island's own center
-		spread := 0.08 + 0.035*math.Sqrt(float64(len(isl.members)))
+		spread := 0.16 + 0.06*math.Sqrt(float64(len(isl.members)))
 		if len(isl.members) == 1 {
 			pg.Nodes[isl.members[0]].X = cx
 			pg.Nodes[isl.members[0]].Y = cy
@@ -413,15 +413,15 @@ func layoutMultiIslandPulseGraph(pg *PulseGraph) {
 			dx := pg.Nodes[e.V].X - pg.Nodes[e.U].X
 			dy := pg.Nodes[e.V].Y - pg.Nodes[e.U].Y
 			d := math.Hypot(dx, dy) + 0.0001
-			restLen := 0.20
-			stiff := 0.18
+			restLen := 0.42
+			stiff := 0.16
 			switch e.Kind {
 			case "evidence":
-				restLen = 0.12
-				stiff = 0.24
-			case "tag":
-				restLen = 0.15
+				restLen = 0.26
 				stiff = 0.20
+			case "tag":
+				restLen = 0.32
+				stiff = 0.18
 			}
 			force := (d - restLen) * stiff
 			fx, fy := (dx/d)*force, (dy/d)*force
@@ -434,8 +434,8 @@ func layoutMultiIslandPulseGraph(pg *PulseGraph) {
 		// Per-island anchor gravity keeping separate islands well-spaced and balanced
 		for i := 0; i < n; i++ {
 			ic := islandCenters[pg.Nodes[i].IslandID]
-			vx[i] += (ic[0] - pg.Nodes[i].X) * 0.075
-			vy[i] += (ic[1] - pg.Nodes[i].Y) * 0.085
+			vx[i] += (ic[0] - pg.Nodes[i].X) * 0.04
+			vy[i] += (ic[1] - pg.Nodes[i].Y) * 0.045
 			mag := math.Hypot(vx[i], vy[i])
 			if mag > temp {
 				vx[i] = (vx[i] / mag) * temp

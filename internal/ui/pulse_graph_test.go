@@ -166,8 +166,8 @@ func TestObsidianPulseSpringBloomAndElasticIslandDrag(t *testing.T) {
 	shaderIdx = app.Pulse.Graph.NoteIndexByID["orb_shader"]
 	rlIdx = app.Pulse.Graph.NoteIndexByID["orb_rl_prose"]
 
-	// 2. Real finger-drag on orb_tulip's exact rendered vertex elastically tugs connected orb_shader (same island)
-	// while leaving independent island orb_rl_prose undisturbed!
+	// 2. Dragging orb_tulip only tugs the connected orb_shader a little. It stays near its place,
+	// and the unrelated orb_rl_prose does not move.
 	tulipWinX := app.Pulse.LastStageBounds.X + app.Pulse.LastProj[tulipIdx].SX
 	tulipWinY := app.Pulse.LastStageBounds.Y + app.Pulse.LastProj[tulipIdx].SY
 
@@ -186,17 +186,22 @@ func TestObsidianPulseSpringBloomAndElasticIslandDrag(t *testing.T) {
 
 	shaderDelta := math.Abs(app.Pulse.SimNodes[shaderIdx].X - shaderBeforeX)
 	rlDelta := math.Abs(app.Pulse.SimNodes[rlIdx].X - rlBeforeX)
-	if shaderDelta < 0.015 {
-		t.Fatalf("expected connected neighbor orb_shader to elastically follow finger-dragged orb_tulip, delta=%v", shaderDelta)
+	if shaderDelta < 0.004 {
+		t.Fatalf("expected connected neighbor orb_shader to tug slightly, delta=%v", shaderDelta)
 	}
-	if rlDelta > shaderDelta*0.15 {
-		t.Fatalf("expected independent island orb_rl_prose to stay undisturbed while pulling tulip island: rlDelta=%v shaderDelta=%v", rlDelta, shaderDelta)
+	if shaderDelta > 0.025 {
+		t.Fatalf("neighbor should stay near its place, delta=%v", shaderDelta)
+	}
+	if rlDelta > 0.004 {
+		t.Fatalf("unrelated orb_rl_prose moved, delta=%v", rlDelta)
 	}
 
-	// Release finger and verify island rebounds smoothly.
 	tt.FingerUp(tulipWinX-70, tulipWinY-10)
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 16; i++ {
 		tt.Advance(40 * time.Millisecond)
+	}
+	if back := math.Abs(app.Pulse.SimNodes[shaderIdx].X - shaderBeforeX); back > 0.008 {
+		t.Fatalf("neighbor should return to its place, delta=%v", back)
 	}
 }
 
@@ -290,5 +295,49 @@ func TestPulseGraphNeverOverflowsAboveOrBelowStage(t *testing.T) {
 					x, y, (stageRect.Y+stageRect.H)*scale, got, want)
 			}
 		}
+	}
+}
+
+func TestPulseGraphDrawsOnlyTheSelectedFolder(t *testing.T) {
+	app, cleanup := newAuditTestApp(t)
+	defer cleanup()
+	app.ActiveSpace = SpaceArchive
+	app.ArchiveMode = ArchiveGraph
+
+	tt := newFastTester(app.RootView, 412, 892)
+	settleAudit(tt)
+
+	pg := app.ensurePulseGraph(true)
+	if len(pg.Folders) < 2 {
+		t.Fatalf("need two groups, got %d", len(pg.Folders))
+	}
+	first := pg.Folders[0].Name
+	second := pg.Folders[1].Name
+	assertOnlyFolder(t, app, first)
+
+	if err := tt.Click(second); err != nil {
+		t.Fatal(err)
+	}
+	settleAudit(tt)
+	if app.Pulse.GraphFolder != second {
+		t.Fatalf("selected group = %q", app.Pulse.GraphFolder)
+	}
+	assertOnlyFolder(t, app, second)
+}
+
+func assertOnlyFolder(t *testing.T, app *App, folder string) {
+	t.Helper()
+	notes := 0
+	for _, pv := range app.Pulse.LastProj {
+		if !pv.Visible || pv.Node.Kind == "tag" {
+			continue
+		}
+		notes++
+		if pv.Node.Folder != folder {
+			t.Fatalf("graph drew %q from %q while %q is selected", pv.Node.Label, pv.Node.Folder, folder)
+		}
+	}
+	if notes == 0 {
+		t.Fatalf("selected group %q drew nothing", folder)
 	}
 }
