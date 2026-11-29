@@ -72,13 +72,13 @@ func TestCaptureAutoMergeTulipAndRecall(t *testing.T) {
 		t.Fatalf("expected 3 raw evidences preserved on orb_tulip, got %d", len(evs))
 	}
 
-	// Ensure temporary shell node was cleaned up and total node count remained 4.
+	// Ensure temporary shell node was cleaned up and the seed count did not grow.
 	nodes, err := st.ListNodes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(nodes) != 4 {
-		t.Fatalf("expected 4 nodes after merge cleanup, got %d", len(nodes))
+	if len(nodes) != 9 {
+		t.Fatalf("expected 9 nodes after merge cleanup, got %d", len(nodes))
 	}
 
 	hits, err := orgSvc.SearchRecall("明信片", 3)

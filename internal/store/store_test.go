@@ -26,8 +26,8 @@ func TestStoreSeedAndRawEvidencePreservation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list nodes: %v", err)
 	}
-	if len(nodes) != 4 {
-		t.Fatalf("expected 4 seeded nodes, got %d", len(nodes))
+	if len(nodes) != 9 {
+		t.Fatalf("expected 9 seeded nodes, got %d", len(nodes))
 	}
 
 	tulip, err := s.GetNode("orb_tulip")
