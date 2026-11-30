@@ -62,84 +62,164 @@ func (a *App) renderDetailContent(c *ui.Context) {
 	}
 
 	orbPal := ColorsForTheme(node.Theme)
-	softTint, badgeBg, badgeText := mindOrbSurface(pal, node.Theme)
 	evCount := len(a.SelectedEvidences)
 
 	ui.Scroll(c).TrackScroll(&a.DetailScroll).Grow(1).Basis(0).MinHeight(0).FillWidth().Children(func() {
-		ui.Column(c).FillWidth().Padding(16, 18, 88, 18).Gap(16).Children(func() {
-			ui.Column(c).FillWidth().Gap(6).Children(func() {
+		ui.Column(c).FillWidth().Padding(14, 18, 88, 18).Gap(20).Children(func() {
+			// Title, then where it lives and when.
+			ui.Column(c).FillWidth().Gap(8).Children(func() {
 				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
 					ui.Box(c).Padding(4, 0, 0, 0).Shrink(0).Children(func() {
-						ui.Icon(c, SVGForIconKey(domain.ResolveIdeaIconKey(node))).
-							Size(20, 20).TextColor(badgeText)
+						ui.Icon(c, SVGForIconKey(domain.ResolveIdeaIconKey(node))).Size(20, 20).TextColor(orbPal.Mid)
 					})
-					ui.Text(c, node.Title).FontSize(FontHero).Bold().LineHeight(1.28).
+					ui.Text(c, node.Title).FontSize(FontHero).Bold().LineHeight(1.3).
 						TextColor(pal.Ink).Grow(1).MinWidth(0).MaxLines(3)
+					if GhostIconAction(c, "detail_share", IconShare, "分享", false).Clicked() {
+						mygo.Haptics.Selection()
+						a.ShareNodeID = node.ID
+						a.ShareModalOpen = true
+					}
 				})
-
-				ui.Row(c).Padding(0, 0, 0, 30).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Padding(0, 0, 0, 30).Gap(8).AlignItems(ui.Center).Children(func() {
+					topicBtn := ui.ButtonBase(c).Key("detail_topic").
+						Padding(4, 10, 4, 8).Radius(RadiusPill).Gap(6).AlignItems(ui.Center).
+						Background(pal.SoftPanel).Cursor(ui.CursorPointer).Label("换个主题")
+					mobile.Ink(topicBtn)
+					topicBtn.OnClick(func() {
+						mygo.Haptics.Selection()
+						a.TopicPickerOpen = true
+					}).Children(func() {
+						ui.Box(c).Size(6, 6).Radius(3).Background(orbPal.Mid).Shrink(0)
+						ui.Text(c, domain.ResolveIdeaFolder(node)).FontSize(FontMeta).FontWeight(600).
+							TextColor(pal.InkSecondary).SingleLine()
+						ui.Icon(c, IconChevronDown).Size(11, 11).TextColor(pal.InkMuted)
+					})
 					ui.Text(c, formatChineseShortDate(node.UpdatedAt)).
 						FontSize(FontMeta).FontFeatures("tnum").TextColor(pal.InkMuted)
 				})
 			})
 
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				evBtn := ui.ButtonBase(c).Key("detail_raw_ev").
-					Padding(7, 13).Radius(RadiusPill).Gap(7).AlignItems(ui.Center).Shrink(0).
-					Background(pal.Ink).Cursor(ui.CursorPointer).Label("原始记录")
-				mobile.Ink(evBtn)
-				evBtn.OnClick(func() {
-					mygo.Haptics.Selection()
-					a.FocusEvidenceID = ""
-					a.EvidenceModalOpen = true
-				}).Children(func() {
-					ui.Icon(c, IconArchive).Size(14, 14).TextColor(pal.Card)
-					ui.Text(c, "原始记录").FontSize(FontMeta).Bold().TextColor(pal.Card).SingleLine()
-					ui.Textf(c, "%d", evCount).FontSize(FontCaption).FontWeight(700).
-						FontFeatures("tnum").
-						Padding(1, 6).Radius(RadiusPill).
-						Background(pal.Card.Alpha(0.18)).TextColor(pal.Card).SingleLine()
-				})
+			a.renderDetailOriginalWords(c, pal, node, evCount)
 
-				if PillAction(c, "detail_share", IconShare, "分享", false).Shrink(0).Clicked() {
-					mygo.Haptics.Selection()
-					a.ShareNodeID = node.ID
-					a.ShareModalOpen = true
+			// What the AI made of it, clearly marked as the AI's.
+			ui.Column(c).FillWidth().Gap(8).Children(func() {
+				SectionEyebrow(c, pal, "AI 整理", false)
+				ui.Text(c, node.ConversationalSummary).
+					FontSize(FontBody + 1).LineHeight(1.72).TextColor(pal.Ink)
+				if len(node.Tags) > 0 {
+					ui.Row(c).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Padding(2, 0, 0, 0).Children(func() {
+						for i, rawTag := range node.Tags {
+							t := cleanTagLabel(rawTag)
+							if t == "" {
+								continue
+							}
+							chip := ui.ButtonBase(c).Key(fmt.Sprintf("dtag_%d_%s", i, t)).
+								Radius(RadiusTag).Cursor(ui.CursorPointer).Label(t)
+							mobile.Ink(chip)
+							chip.OnClick(func() {
+								mygo.Haptics.Selection()
+								a.filterByTagFromDetail(t)
+							}).Children(func() {
+								QuietTagChip(c, pal, t)
+							})
+						}
+					})
 				}
 			})
 
-			if len(node.Tags) > 0 {
-				ui.Row(c).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
-					for i, rawTag := range node.Tags {
-						t := cleanTagLabel(rawTag)
-						if t == "" {
-							continue
-						}
-						chip := ui.ButtonBase(c).Key(fmt.Sprintf("dtag_%d_%s", i, t)).
-							Padding(3.5, 9).Radius(RadiusTag).
-							Background(badgeBg.Alpha(0.82)).
-							Cursor(ui.CursorPointer).Label(t)
-						mobile.Ink(chip)
-						chip.OnClick(func() {
-							mygo.Haptics.Selection()
-							a.filterByTagFromDetail(t)
-						}).Children(func() {
-							ui.Text(c, t).FontSize(FontCaption).FontWeight(500).TextColor(badgeText).SingleLine()
-						})
-					}
-				})
-			}
-
-			ui.Row(c).FillWidth().Gap(14).Padding(14, 16).Radius(RadiusCard).
-				Background(softTint).Border(1, orbPal.Mid.Alpha(0.18)).AlignItems(ui.Stretch).
-				Children(func() {
-					ui.Box(c).Width(3).Radius(2).Background(orbPal.Mid).Shrink(0)
-					ui.Text(c, node.ConversationalSummary).
-						FontSize(FontCardTitle).LineHeight(1.65).TextColor(pal.Ink).Grow(1).MinWidth(0)
-				})
-
-			a.renderGuidingQuestionsSection(c, pal, badgeText, node)
+			a.renderGuidingQuestionsSection(c, pal, ColorVermilion, node)
 			a.renderActionPlanSection(c, pal, node)
+			a.renderDetailDrawRow(c, pal, node)
+		})
+	})
+}
+
+// renderDetailOriginalWords puts the user's own words first: the latest raw
+// capture as it was said, written or shot, with a way into all of them.
+func (a *App) renderDetailOriginalWords(c *ui.Context, pal SurfacePalette, node domain.IdeaNode, evCount int) {
+	var ev domain.RawEvidence
+	for _, e := range a.SelectedEvidences {
+		if ev.ID == "" || e.CapturedAt.After(ev.CapturedAt) {
+			ev = e
+		}
+	}
+	ui.Column(c).FillWidth().Padding(16, 18).Gap(12).Radius(RadiusCard).
+		Background(pal.SoftPanel).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+			SectionEyebrow(c, pal, "原话", true).Grow(1)
+			if ev.ID != "" {
+				ui.Text(c, ev.CapturedAt.Format("1月2日 15:04")).FontSize(FontCaption).
+					FontFeatures("tnum").TextColor(pal.InkMuted).SingleLine()
+			}
+		})
+
+		if ev.ID == "" {
+			ui.Text(c, "这条还没有原始记录").FontSize(FontBody).TextColor(pal.InkSecondary)
+			return
+		}
+		if txt := strings.TrimSpace(ev.RawText); txt != "" {
+			ui.Text(c, "“"+txt+"”").FontSize(FontCardTitle).LineHeight(1.72).TextColor(pal.Ink).MaxLines(8)
+		}
+		if ev.ImagePath != "" {
+			if src := a.loadCachedImage(ev.ImagePath); src != nil {
+				ui.Image(c, src).FillWidth().Height(180).Radius(RadiusControl).Fit(ui.Cover)
+			}
+		}
+
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			if ev.AudioPath != "" && a.Deps.Media != nil {
+				playing := a.Deps.Media.IsPlayingPath(ev.AudioPath)
+				lbl, ic := "听原声", IconPlay
+				if playing {
+					lbl, ic = "停止播放", IconStop
+				}
+				if PillAction(c, "detail_play_"+ev.ID, ic, lbl, false).Clicked() {
+					if playing {
+						a.dismissBanner()
+					} else if err := a.Deps.Media.PlayAudio(ev.AudioPath); err != nil {
+						a.setErrorBanner(err.Error())
+					} else {
+						a.setBanner(playbackBannerText)
+					}
+				}
+				if ev.DurationMs > 0 {
+					ui.Text(c, formatClipDuration(ev.DurationMs)).FontSize(FontMeta).
+						FontFeatures("tnum").TextColor(pal.InkMuted)
+				}
+			}
+			ui.Spacer(c).Grow(1)
+			evBtn := ui.ButtonBase(c).Key("detail_raw_ev").
+				Padding(6, 10).Radius(RadiusPill).Gap(4).AlignItems(ui.Center).Shrink(0).
+				Cursor(ui.CursorPointer).Label("原始记录")
+			mobile.Ink(evBtn)
+			evBtn.OnClick(func() {
+				mygo.Haptics.Selection()
+				a.FocusEvidenceID = ""
+				a.EvidenceModalOpen = true
+			}).Children(func() {
+				ui.Textf(c, "全部 %d 段原话", evCount).FontSize(FontMeta).FontWeight(600).
+					TextColor(pal.InkSecondary).SingleLine()
+				ui.Icon(c, IconChevronRight).Size(12, 12).TextColor(pal.InkMuted)
+			})
+		})
+	})
+}
+
+// renderDetailDrawRow is the quiet way into the workbench: draw this idea out
+// as a picture or a step-by-step explanation, starting from its title.
+func (a *App) renderDetailDrawRow(c *ui.Context, pal SurfacePalette, node domain.IdeaNode) {
+	ui.Column(c).FillWidth().Gap(12).Children(func() {
+		ui.Box(c).FillWidth().Height(1).Background(pal.Border.Alpha(0.7))
+		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+				ui.Text(c, "画出来看看").FontSize(FontCardTitle).Bold().TextColor(pal.Ink)
+				ui.Text(c, "把这条想法画成一张图，或者拆成一步步的讲解").
+					FontSize(FontMeta).TextColor(pal.InkMuted).MaxLines(2)
+			})
+			if PillAction(c, "detail_draw", IconBench, "去画", false).Shrink(0).Clicked() {
+				mygo.Haptics.Selection()
+				a.openWorkbenchFor(node)
+			}
 		})
 	})
 }
@@ -415,4 +495,89 @@ func (a *App) loadCachedImage(path string) ui.ImageSource {
 	}
 	a.imgCache[path] = src
 	return src
+}
+
+// renderTopicPicker lets the user move the selected idea to another topic, or
+// start a new one. The AI files ideas on its own; this is how the user
+// overrules it.
+func (a *App) renderTopicPicker(c *ui.Context) {
+	node, ok := a.SelectedNode()
+	if !ok {
+		a.TopicPickerOpen = false
+		a.TopicDraftOpen = false
+		return
+	}
+	current := domain.ResolveIdeaFolder(node)
+	move := func(name string) {
+		if _, err := a.Deps.Organize.MoveToTopic(node.ID, name); err != nil {
+			a.setErrorBanner(err.Error())
+			return
+		}
+		mygo.Haptics.Success()
+		_ = a.ReloadVault()
+		a.SelectNode(node.ID)
+		a.setBanner("已放进「" + strings.TrimSpace(name) + "」")
+	}
+
+	var actions []mobile.Action
+	for _, tp := range a.Topics {
+		name := tp.Name
+		label := name
+		if domain.SameAxisName(name, current) {
+			label = name + "（现在在这里）"
+		}
+		actions = append(actions, mobile.Action{
+			Label:    label,
+			Disabled: domain.SameAxisName(name, current),
+			OnTap:    func() { move(name) },
+		})
+	}
+	actions = append(actions, mobile.Action{
+		Label: "新建一个主题…",
+		OnTap: func() {
+			a.TopicDraft = ""
+			a.TopicDraftOpen = true
+		},
+	})
+	mobile.ActionSheet(c, &a.TopicPickerOpen, mobile.ActionSheetOptions{
+		Title:  "放进哪个主题",
+		Cancel: "取消",
+	}, actions...)
+
+	pal := a.Palette()
+	sheetBg := pal.Card
+	mobile.Sheet(c, &a.TopicDraftOpen, mobile.SheetOptions{
+		Detents:    []float32{0.36},
+		Background: &sheetBg,
+		Label:      "新建主题",
+	}, func() {
+		ui.Column(c).FillWidth().Padding(14, 18, 18, 18).Gap(14).Children(func() {
+			RenderSheetHeader(c, pal, SheetHeaderProps{
+				Title:    "新建主题",
+				Subtitle: "起个你一眼能认出来的名字",
+				CloseKey: "topic_draft_close",
+				OnClose:  func() { a.TopicDraftOpen = false },
+			})
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+				field := ui.TextInput(c, &a.TopicDraft).
+					Placeholder("比如：阳台上的花").
+					Label("主题名").
+					Background(pal.SoftPanel).
+					Grow(1).MinWidth(0)
+				submit := func() {
+					if strings.TrimSpace(a.TopicDraft) == "" {
+						return
+					}
+					a.TopicDraftOpen = false
+					move(a.TopicDraft)
+				}
+				if field.Submitted() {
+					submit()
+				}
+				if PillAction(c, "topic_draft_ok", IconCheck, "放进去", true).Clicked() {
+					submit()
+				}
+			})
+		})
+	})
 }

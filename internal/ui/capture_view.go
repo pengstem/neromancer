@@ -620,7 +620,7 @@ func (a *App) renderTextDedicatedEditor(c *ui.Context, pal SurfacePalette, inter
 			if snap == "" {
 				snap = a.CaptureText
 			}
-			ui.Text(c, snap).FontSize(FontCardTitle+1).LineHeight(1.7).TextColor(pal.Ink)
+			ui.Text(c, snap).FontSize(FontCardTitle + 1).LineHeight(1.7).TextColor(pal.Ink)
 			return
 		}
 

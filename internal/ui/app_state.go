@@ -171,27 +171,32 @@ type App struct {
 	TimelineSectionHandles map[string]*ui.Handle
 	TimelineTitlePtrs      map[string]*string
 
-	WorkbenchOpen        bool
-	WorkbenchFull        bool
-	WorkbenchBusy        bool
-	WorkbenchPlaying     bool
-	WorkbenchRetryRevise bool
-	WorkbenchDraft       string
-	WorkbenchLastPrompt  string
-	WorkbenchNote        string
-	WorkbenchTaskID      string
-	WorkbenchStatus      domain.VisualStatus
-	WorkbenchArtifact    domain.VisualArtifact
-	WorkbenchFrame       int
-	WorkbenchZoom        float32
-	WorkbenchPanX        float32
-	WorkbenchPanY        float32
-	workbenchGen         int
-	workbenchStop        context.CancelFunc
-	workbenchTick        time.Time
-	workbenchDrag        bool
-	workbenchLastX       float32
-	workbenchLastY       float32
+	WorkbenchOpen           bool
+	WorkbenchSeedNodeID     string
+	WorkbenchReturnToDetail bool
+	TopicPickerOpen         bool
+	TopicDraftOpen          bool
+	TopicDraft              string
+	WorkbenchFull           bool
+	WorkbenchBusy           bool
+	WorkbenchPlaying        bool
+	WorkbenchRetryRevise    bool
+	WorkbenchDraft          string
+	WorkbenchLastPrompt     string
+	WorkbenchNote           string
+	WorkbenchTaskID         string
+	WorkbenchStatus         domain.VisualStatus
+	WorkbenchArtifact       domain.VisualArtifact
+	WorkbenchFrame          int
+	WorkbenchZoom           float32
+	WorkbenchPanX           float32
+	WorkbenchPanY           float32
+	workbenchGen            int
+	workbenchStop           context.CancelFunc
+	workbenchTick           time.Time
+	workbenchDrag           bool
+	workbenchLastX          float32
+	workbenchLastY          float32
 }
 
 // NewApp constructs the reactive App state using Android Material mobile styling.
@@ -657,6 +662,7 @@ func (a *App) RootView(c *ui.Context) {
 		a.renderTimeline(c)
 		a.renderWorkbench(c)
 		ui.Box(c).Key("modal_slot_evidence").Children(func() { a.renderEvidenceModal(c) })
+		ui.Box(c).Key("modal_slot_topic").Children(func() { a.renderTopicPicker(c) })
 		ui.Box(c).Key("modal_slot_settings").Children(func() { a.renderSettingsModal(c) })
 		ui.Box(c).Key("modal_slot_share").Children(func() { a.renderShareModal(c) })
 

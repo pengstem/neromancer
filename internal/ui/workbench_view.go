@@ -28,12 +28,36 @@ func (a *App) openWorkbench() {
 	}
 }
 
+// openWorkbenchFor opens the workbench from an idea's detail page, starting a
+// fresh piece seeded with the idea's title. Closing it returns to that idea.
+func (a *App) openWorkbenchFor(node domain.IdeaNode) {
+	if a.WorkbenchSeedNodeID != node.ID {
+		a.WorkbenchArtifact = domain.VisualArtifact{}
+		a.WorkbenchStatus = ""
+		a.WorkbenchNote = ""
+		a.WorkbenchFrame = 0
+		a.WorkbenchDraft = strings.TrimSpace(node.Title)
+	}
+	a.WorkbenchSeedNodeID = node.ID
+	a.WorkbenchReturnToDetail = a.DetailSheetOpen
+	a.DetailSheetOpen = false
+	a.WorkbenchOpen = true
+	a.closeOrbDials()
+	if a.WorkbenchZoom < 0.6 {
+		a.WorkbenchZoom = 1
+	}
+}
+
 func (a *App) closeWorkbench() {
 	a.WorkbenchOpen = false
 	a.WorkbenchFull = false
 	a.WorkbenchPlaying = false
 	if a.workbenchStop != nil {
 		a.workbenchStop()
+	}
+	if a.WorkbenchReturnToDetail {
+		a.WorkbenchReturnToDetail = false
+		a.DetailSheetOpen = true
 	}
 }
 

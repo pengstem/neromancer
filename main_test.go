@@ -88,7 +88,7 @@ func TestEndToEndAndroidMobileWorkflow(t *testing.T) {
 		t.Fatalf("click bottom-right capture seal: %v", err)
 	}
 	settleSheet(tt)
-	if err := tt.Click("文字"); err != nil {
+	if err := tt.Click("写一句"); err != nil {
 		t.Fatalf("click text dial pill: %v", err)
 	}
 	settleSheet(tt)
@@ -128,28 +128,37 @@ func TestEndToEndAndroidMobileWorkflow(t *testing.T) {
 		t.Fatalf("expected newly captured & seeded cards in archive, texts=%v", tt.Texts())
 	}
 
-	// 3. Switch to Apple Light Graph & AI File Explorer ("脉络") via bottom-right morphed view orb and verify auto-clustering + pure Share poster export.
+	// 3. Switch to the topic timeline via the bottom-right view orb, then open the new note and export a poster.
 	if err := tt.Click("切换视窗（当前卡片）"); err != nil {
 		t.Fatalf("open bottom-right view orb in archive: %v", err)
 	}
 	settleSheet(tt)
-	if err := tt.Click("脉络"); err != nil {
-		t.Fatalf("switch to graph mode via circular orb: %v", err)
+	if err := tt.Click("时间线"); err != nil {
+		t.Fatalf("switch to timeline mode via circular orb: %v", err)
 	}
 	settleSheet(tt)
-	if app.ArchiveMode != appui.ArchiveGraph {
-		t.Fatalf("expected ArchiveGraph, got %v", app.ArchiveMode)
+	if app.ArchiveMode != appui.ArchiveTimeline {
+		t.Fatalf("expected ArchiveTimeline, got %v", app.ArchiveMode)
 	}
 	if !tt.HasText("器物与光影美学") || !tt.HasText("在阳台装一个自动虹吸滴灌棉线") {
-		t.Fatalf("expected newly captured note grouped into AI folder in 脉络 view, texts=%v", tt.Texts())
+		t.Fatalf("expected newly captured note on the timeline under its topic, texts=%v", tt.Texts())
 	}
 
+	// Back to cards and open the new note.
+	if err := tt.Click("切换视窗（当前时间线）"); err != nil {
+		t.Fatalf("open view orb in timeline mode: %v", err)
+	}
+	settleSheet(tt)
+	if err := tt.Click("卡片"); err != nil {
+		t.Fatalf("switch back to cards: %v", err)
+	}
+	settleSheet(tt)
 	if err := tt.Click("在阳台装一个自动虹吸滴灌棉线"); err != nil {
-		t.Fatalf("click captured note row in AI file explorer: %v", err)
+		t.Fatalf("click captured note card: %v", err)
 	}
 	settleSheet(tt)
 	if !app.DetailSheetOpen {
-		t.Fatalf("expected DetailSheetOpen=true after clicking file row")
+		t.Fatalf("expected DetailSheetOpen=true after clicking the card")
 	}
 	if err := tt.Click("分享"); err != nil {
 		t.Fatalf("click 分享 in detail sheet: %v", err)
