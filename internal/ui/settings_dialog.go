@@ -157,6 +157,20 @@ func (a *App) renderSettingsModal(c *ui.Context) {
 						a.setBanner("设置已保存")
 					}
 				})
+
+				ui.Box(c).FillWidth().Height(1).Background(pal.Border.Alpha(0.75)).Margin(4, 0)
+				ui.Column(c).FillWidth().Gap(8).Children(func() {
+					SectionEyebrow(c, pal, "备份", false)
+					ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, "从别处导出的灵感备份（.orb.json）可以在这里导回来，原话和录音都在。").
+							FontSize(FontMeta).LineHeight(1.5).TextColor(pal.InkSecondary).Grow(1).MinWidth(0)
+						if PillAction(c, "settings_import", IconUpload, "导入备份", false).Clicked() {
+							mygo.Haptics.Light()
+							a.SettingsModalOpen = false
+							a.importCapsuleAsync()
+						}
+					})
+				})
 			})
 		})
 	})

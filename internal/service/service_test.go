@@ -238,7 +238,7 @@ func TestDashboardDigestAndAutoIconOnCapture(t *testing.T) {
 	}
 }
 
-func TestPulseGraphAutoLinkAndAIFolderTree(t *testing.T) {
+func TestCaptureAutoLinksAndFilesIntoTopic(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -253,28 +253,6 @@ func TestPulseGraphAutoLinkAndAIFolderTree(t *testing.T) {
 	aiClient := ai.NewClient("https://api.deepseek.com", "", "deepseek-flash")
 	capSvc := NewCaptureService(st, aiClient, mm)
 	orgSvc := NewOrganizeService(st)
-
-	// 1. Seeded vault should naturally form 3 SEPARATE islands (Tulip+Shader, RL, Watch) — not 1 forced blob!
-	seedNodes, _, _, _, _ := orgSvc.ListVault()
-	seedEvs, _ := orgSvc.ListAllEvidences()
-	seedIns, _ := st.ListActiveSleepInsights()
-	seedPG := orgSvc.BuildPulseGraph(seedNodes, seedEvs, seedIns, PulseGraphOptions{
-		ShowTags:      false,
-		ShowEvidences: true,
-	})
-	if seedPG.IslandCount != 3 {
-		t.Fatalf("expected 3 separate islands on seed vault, got %d", seedPG.IslandCount)
-	}
-	tulipSeed := seedPG.Nodes[seedPG.NoteIndexByID["orb_tulip"]].IslandID
-	shaderSeed := seedPG.Nodes[seedPG.NoteIndexByID["orb_shader"]].IslandID
-	rlSeed := seedPG.Nodes[seedPG.NoteIndexByID["orb_rl_prose"]].IslandID
-	watchSeed := seedPG.Nodes[seedPG.NoteIndexByID["orb_watch"]].IslandID
-	if tulipSeed != shaderSeed {
-		t.Fatalf("expected orb_tulip and orb_shader to share an island")
-	}
-	if rlSeed == tulipSeed || watchSeed == tulipSeed || rlSeed == watchSeed {
-		t.Fatalf("expected RL (%d) and Watch (%d) to be independent islands separate from Tulip (%d)", rlSeed, watchSeed, tulipSeed)
-	}
 
 	// 2. Capturing an UNRELATED idea should spawn a new 4th independent island without forced links!
 	unrelatedOut, err := capSvc.CaptureQuick(context.Background(), QuickCaptureInput{
@@ -303,42 +281,18 @@ func TestPulseGraphAutoLinkAndAIFolderTree(t *testing.T) {
 		t.Fatalf("expected newly captured related idea to auto-link to existing nodes")
 	}
 
-	nodes, _, _, _, err := orgSvc.ListVault()
+	topics, err := orgSvc.ListTopics()
 	if err != nil {
 		t.Fatal(err)
 	}
-	evs, err := orgSvc.ListAllEvidences()
-	if err != nil {
-		t.Fatal(err)
-	}
-	insights, _ := st.ListActiveSleepInsights()
-
-	pg := orgSvc.BuildPulseGraph(nodes, evs, insights, PulseGraphOptions{
-		ShowTags:      false,
-		ShowEvidences: true,
-	})
-	if pg.IslandCount != 4 {
-		t.Fatalf("expected 4 islands after adding 1 unrelated + 1 related idea, got %d", pg.IslandCount)
-	}
-	newIdx, ok := pg.NoteIndexByID[out.Node.ID]
-	if !ok {
-		t.Fatalf("newly captured node missing from PulseGraph")
-	}
-	tulipIdx := pg.NoteIndexByID["orb_tulip"]
-	if !pg.NeighborsByIdx[newIdx][tulipIdx] {
-		t.Fatalf("expected newly captured idea to have a direct edge to orb_tulip in PulseGraph")
-	}
-	unrelIdx := pg.NoteIndexByID[unrelatedOut.Node.ID]
-	if pg.Nodes[unrelIdx].Degree != 0 {
-		t.Fatalf("expected unrelated culinary idea to remain a 0-degree standalone island, got degree=%d", pg.Nodes[unrelIdx].Degree)
-	}
-	if len(pg.Folders) < 3 {
-		t.Fatalf("expected AI-summarized folder list with >=3 folders, got %d", len(pg.Folders))
-	}
-	for _, nd := range pg.Nodes {
-		if nd.X < 0.05 || nd.X > 0.95 || nd.Y < 0.05 || nd.Y > 0.95 || math.IsNaN(nd.X) || math.IsNaN(nd.Y) {
-			t.Fatalf("graph node %s out of normalized bounds: (%v, %v)", nd.ID, nd.X, nd.Y)
+	found := false
+	for _, tp := range topics {
+		if tp.Name == "器物与光影美学" && tp.Count >= 2 {
+			found = true
 		}
+	}
+	if !found {
+		t.Fatalf("expected the new idea to join the existing topic 器物与光影美学, got %+v", topics)
 	}
 }
 

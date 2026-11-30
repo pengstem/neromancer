@@ -31,8 +31,8 @@ const (
 type ArchiveViewMode int
 
 const (
-	ArchiveCards ArchiveViewMode = iota // 卡片（默认）
-	ArchiveGraph                        // 脉络（Obsidian 暗色关系网 + AI 归档文件目录）
+	ArchiveCards    ArchiveViewMode = iota // 卡片（默认）
+	ArchiveTimeline                        // 时间线：按时间看这个主题怎么变
 )
 
 // Deps bundles runtime infrastructure & domain services for the native UI.
@@ -62,7 +62,8 @@ type App struct {
 	// Navigation & Appearance state
 	ActiveSpace          Space
 	ArchiveMode          ArchiveViewMode
-	ActiveTag            string
+	ActiveTopic          string // 思维宫殿当前选中的主题，空 = 全部
+	ActiveTag            string // 从星云球或详情里的标签进来时的附加筛选
 	SearchQuery          string
 	ArchiveSearchOpen    bool
 	ArchiveTagDrawerOpen bool
@@ -84,6 +85,9 @@ type App struct {
 	SleepInsights     []domain.SleepInsight
 	TimelineAxes      []domain.TimelineAxis
 	TimelineCards     []domain.TimelineCard
+	Topics            []service.Topic
+	Moments           []service.TopicMoment
+	LatestEvidence    map[string]domain.RawEvidence
 
 	// Interactive widget states kept across frames
 	DashboardScroll  ui.ScrollState
@@ -92,7 +96,6 @@ type App struct {
 	MarkdownOpts     markdown.Options
 	Globe            GlobeState
 	SpaceDeck        SpaceDeckState
-	Pulse            PulseViewState
 	OrbDial          OrbDialState
 	DashFabHandle    ui.Handle
 	DashDialHandles  [3]ui.Handle
@@ -154,9 +157,7 @@ type App struct {
 	// Decoded image cache for RawEvidence previews
 	imgCache map[string]ui.ImageSource
 
-	TimelineAxisID         string
-	TimelineSearchOpen     bool
-	TimelineSearch         string
+	TimelinePostTopic      string
 	TimelinePostOpen       bool
 	TimelineFocusCardID    string
 	TimelineDrawerOpen     bool
@@ -169,7 +170,6 @@ type App struct {
 	TimelinePostScroll     ui.ScrollState
 	TimelineSectionHandles map[string]*ui.Handle
 	TimelineTitlePtrs      map[string]*string
-	TimelineDialHandle     ui.Handle
 
 	WorkbenchOpen        bool
 	WorkbenchFull        bool
@@ -186,7 +186,6 @@ type App struct {
 	WorkbenchZoom        float32
 	WorkbenchPanX        float32
 	WorkbenchPanY        float32
-	WorkbenchDialHandle  ui.Handle
 	workbenchGen         int
 	workbenchStop        context.CancelFunc
 	workbenchTick        time.Time
@@ -211,7 +210,6 @@ func NewApp(deps Deps) (*App, error) {
 		SettingsBaseURL:    deps.Config.DeepSeekBaseURL,
 		SettingsAPIKey:     deps.Config.DeepSeekAPIKey,
 		SettingsModel:      deps.Config.DeepSeekModel,
-		Pulse:              newPulseViewState(),
 		OrbDial:            OrbDialState{HoverIdx: -1},
 		WorkbenchZoom:      1,
 	}
@@ -301,6 +299,19 @@ func (a *App) ReloadVault() error {
 	a.Tags = a.Deps.Organize.CollectTags(nodes)
 	if allEvs, err := a.Deps.Organize.ListAllEvidences(); err == nil {
 		a.AllEvidences = allEvs
+		latest := make(map[string]domain.RawEvidence, len(nodes))
+		for _, ev := range allEvs {
+			if cur, ok := latest[ev.NodeID]; !ok || ev.CapturedAt.After(cur.CapturedAt) {
+				latest[ev.NodeID] = ev
+			}
+		}
+		a.LatestEvidence = latest
+	}
+	if topics, err := a.Deps.Organize.ListTopics(); err == nil {
+		a.Topics = topics
+	}
+	if moments, err := a.Deps.Organize.TopicMoments(""); err == nil {
+		a.Moments = moments
 	}
 	a.VaultGen++
 
@@ -334,13 +345,6 @@ func (a *App) ReloadVault() error {
 		}
 		if cards, err := a.Deps.Store.ListCards(); err == nil {
 			a.TimelineCards = cards
-		}
-	}
-	if !a.timelineHasAxis(a.TimelineAxisID) {
-		if len(a.TimelineAxes) > 0 {
-			a.TimelineAxisID = a.TimelineAxes[0].ID
-		} else {
-			a.TimelineAxisID = ""
 		}
 	}
 	return nil
@@ -450,18 +454,9 @@ func (a *App) refreshSelectedDetails() {
 	}
 }
 
-// SelectNode switches the active detail node, reveals its AI folder in Pulse view, and reloads its raw evidences.
+// SelectNode switches the active detail node and reloads its raw evidences.
 func (a *App) SelectNode(id string) {
 	a.SelectedID = id
-	if n, ok := a.NodeByID[id]; ok && a.Pulse.CollapsedFolders != nil {
-		folder := domain.ResolveIdeaFolder(n)
-		delete(a.Pulse.CollapsedFolders, folder)
-		if a.Pulse.GraphFolder != folder {
-			a.Pulse.GraphFolder = folder
-			a.Pulse.PanX = 0
-			a.Pulse.PanY = 0
-		}
-	}
 	a.refreshSelectedDetails()
 }
 

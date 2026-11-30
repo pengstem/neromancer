@@ -8,7 +8,7 @@ import (
 	"github.com/pengstem/neromancer/internal/store"
 )
 
-func TestTimelineCardOpensTheSamePostAtThatMoment(t *testing.T) {
+func TestTopicTimelineCardOpensTheSamePostAtThatMoment(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {
 		t.Fatal(err)
@@ -42,11 +42,17 @@ func TestTimelineCardOpensTheSamePostAtThatMoment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app.openTimeline()
+	app.ActiveSpace = SpaceArchive
+	app.ArchiveMode = ArchiveTimeline
+	app.ActiveTopic = "学钢琴"
 	tt := newFastTester(app.RootView, 412, 892)
 	settleAudit(tt)
 	if !tt.HasText("学钢琴") || !tt.HasText("手终于顺了") {
-		t.Fatalf("timeline missing axis or card, texts=%v", tt.Texts())
+		t.Fatalf("timeline missing topic or card, texts=%v", tt.Texts())
+	}
+	if tt.HasText("读谱") {
+		// 读谱 has no moments, so it is not a topic and gets no chip.
+		t.Fatalf("an empty axis should not show up as a topic, texts=%v", tt.Texts())
 	}
 	if err := tt.Click("手终于顺了"); err != nil {
 		t.Fatal(err)

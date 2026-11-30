@@ -292,7 +292,7 @@ func TestVisualAuditAndAntiSlopScreenshots(t *testing.T) {
 	if _, ok := tt.Find("随手记一笔"); !ok {
 		t.Fatalf("expected quick-add capture trigger \"随手记一笔\" in Mind Palace header")
 	}
-	if tt.HasText("记灵感") {
+	if _, ok := tt.Find("记灵感"); ok {
 		t.Fatalf("expected duplicate archive capture FAB \"记灵感\" to be removed")
 	}
 	for _, forbidden := range []string{"闪念", "萌芽", "孵化中", "已沉淀", "变化记录"} {
@@ -304,12 +304,12 @@ func TestVisualAuditAndAntiSlopScreenshots(t *testing.T) {
 	assertAuditNoHashPrefixes(t, "archive_cards", tt.Texts())
 	maybeSaveAuditPNG(t, auditDir, tt, "ui_archive_cards.png")
 
-	// 5. Mind Palace Apple Light Graph & AI File Explorer ("脉络") via bottom-right morphed view orb — and verify "漫游" & old header tabs are gone!
+	// 5. Mind Palace Apple Light Graph & AI File Explorer ("时间线") via bottom-right morphed view orb — and verify "漫游" & old header tabs are gone!
 	if tt.HasText("漫游") {
 		t.Fatalf("expected '漫游' tab to be removed, texts=%v", tt.Texts())
 	}
-	if tt.HasText("脉络") {
-		t.Fatalf("expected top-right header '脉络' tab to be removed before opening bottom-right orb dial, texts=%v", tt.Texts())
+	if tt.HasText("时间线") {
+		t.Fatalf("expected top-right header '时间线' tab to be removed before opening bottom-right orb dial, texts=%v", tt.Texts())
 	}
 	if err := tt.Click("切换视窗（当前卡片）"); err != nil {
 		t.Fatalf("open bottom-right archive view orb dial: %v", err)
@@ -319,48 +319,41 @@ func TestVisualAuditAndAntiSlopScreenshots(t *testing.T) {
 		t.Fatalf("expected ArchiveDialOpen=true after tapping view orb")
 	}
 	if _, hasCardsDup := tt.Find("卡片"); hasCardsDup {
-		t.Fatalf("expected Mind Palace binary toggle to pop out ONLY the alternate '脉络' icon, not '卡片'")
+		t.Fatalf("expected Mind Palace binary toggle to pop out ONLY the alternate '时间线' icon, not '卡片'")
 	}
-	if cnt := countExactText(tt.Texts(), "脉络"); cnt != 1 {
-		t.Fatalf("expected popped-out '脉络' circle to be icon-only without visible ui.Text, got count=%d texts=%v", cnt, tt.Texts())
+	if cnt := countExactText(tt.Texts(), "时间线"); cnt != 1 {
+		t.Fatalf("expected popped-out '时间线' circle to be icon-only without visible ui.Text, got count=%d texts=%v", cnt, tt.Texts())
 	}
 	maybeSaveAuditPNG(t, auditDir, tt, "ui_archive_speed_dial.png")
-	if err := tt.Click("脉络"); err != nil {
+	if err := tt.Click("时间线"); err != nil {
 		t.Fatalf("switch mind palace mode to graph via circular orb: %v", err)
 	}
 	settleAudit(tt)
-	if app.ArchiveMode != ArchiveGraph || app.ArchiveDialOpen {
-		t.Fatalf("expected ArchiveGraph & dial closed, got mode=%v open=%v", app.ArchiveMode, app.ArchiveDialOpen)
+	if app.ArchiveMode != ArchiveTimeline || app.ArchiveDialOpen {
+		t.Fatalf("expected ArchiveTimeline & dial closed, got mode=%v open=%v", app.ArchiveMode, app.ArchiveDialOpen)
 	}
-	if _, ok := tt.Find("切换视窗（当前脉络）"); !ok {
-		t.Fatalf("expected bottom-right circle icon/state to switch to 脉络")
+	if _, ok := tt.Find("切换视窗（当前时间线）"); !ok {
+		t.Fatalf("expected bottom-right circle icon/state to switch to 时间线")
 	}
-	if !tt.HasText("器物与光影美学") {
-		t.Fatalf("expected AI File Explorer folders in 脉络 view, texts=%v", tt.Texts())
+	if _, ok := tt.Find("用一个蓝色花瓶养一株郁金香"); !ok {
+		t.Fatalf("expected the timeline view to show seeded moments, texts=%v", tt.Texts())
 	}
 	for _, noisy := range []string{"节点", "连线", "小岛", "个主题夹", "篇笔记", "上拉回到主页看板"} {
 		for _, txt := range tt.Texts() {
 			if strings.Contains(txt, noisy) {
-				t.Fatalf("expected noisy pulse/archive hint %q to be removed, found in %q", noisy, txt)
+				t.Fatalf("expected noisy archive hint %q to be removed, found in %q", noisy, txt)
 			}
 		}
 	}
-	// Verify Graph stage renders in crisp Apple daylight white (never black!)
-	if img := tt.Image(); img != nil {
-		px := img.RGBAAt(40, 90)
-		if px.R < 230 || px.G < 230 || px.B < 230 {
-			t.Fatalf("expected Apple light surface in 脉络 graph stage, got dark pixel RGBA=%+v", px)
-		}
-	}
 	assertAuditNoEmojis(t, "archive_graph", tt.Texts())
-	maybeSaveAuditPNG(t, auditDir, tt, "ui_archive_graph.png")
+	maybeSaveAuditPNG(t, auditDir, tt, "ui_archive_timeline.png")
 
-	if err := tt.Click("切换视窗（当前脉络）"); err != nil {
+	if err := tt.Click("切换视窗（当前时间线）"); err != nil {
 		t.Fatalf("re-open bottom-right archive view orb dial: %v", err)
 	}
 	settleAudit(tt)
-	if _, hasGraphDup := tt.Find("脉络"); hasGraphDup {
-		t.Fatalf("expected Mind Palace binary toggle in 脉络 mode to pop out ONLY '卡片', not '脉络'")
+	if _, hasGraphDup := tt.Find("时间线"); hasGraphDup {
+		t.Fatalf("expected Mind Palace binary toggle in 时间线 mode to pop out ONLY '卡片', not '时间线'")
 	}
 	if cnt := countExactText(tt.Texts(), "卡片"); cnt != 1 {
 		t.Fatalf("expected popped-out '卡片' circle to be icon-only without visible ui.Text, got count=%d texts=%v", cnt, tt.Texts())
@@ -673,34 +666,34 @@ func TestDashboardCaptureSpeedDialInteractions(t *testing.T) {
 	ax := archOrbRect.X + archOrbRect.W*0.5
 	ay := archOrbRect.Y + archOrbRect.H*0.5
 
-	// Press down immediately pops out ONLY the single alternate ("脉络") circle, and sliding onto it switches!
+	// Press down immediately pops out ONLY the single alternate ("时间线") circle, and sliding onto it switches!
 	tt.FingerDown(ax, ay)
 	tt.Frame()
 	if !app.ArchiveDialOpen {
 		t.Fatalf("expected ArchiveDialOpen=true immediately on press down in Mind Palace")
 	}
 	if _, hasCards := tt.Find("卡片"); hasCards {
-		t.Fatalf("expected binary Mind Palace dial to only pop out 1 alternate icon ('脉络'), not '卡片'")
+		t.Fatalf("expected binary Mind Palace dial to only pop out 1 alternate icon ('时间线'), not '卡片'")
 	}
 	settleAudit(tt)
-	graphOrbR, ok := tt.Find("脉络")
+	graphOrbR, ok := tt.Find("时间线")
 	if !ok {
-		t.Fatalf("missing popped-out 脉络 circle")
+		t.Fatalf("missing popped-out 时间线 circle")
 	}
 	tt.FingerMove(graphOrbR.X+graphOrbR.W*0.5, graphOrbR.Y+graphOrbR.H*0.5)
 	tt.Frame()
 	if app.OrbDial.HoverIdx != 0 {
-		t.Fatalf("expected HoverIdx=0 (脉络) while sliding over 脉络 circle, got %d", app.OrbDial.HoverIdx)
+		t.Fatalf("expected HoverIdx=0 (时间线) while sliding over 时间线 circle, got %d", app.OrbDial.HoverIdx)
 	}
 	tt.FingerUp(graphOrbR.X+graphOrbR.W*0.5, graphOrbR.Y+graphOrbR.H*0.5)
 	settleAudit(tt)
 
-	if app.ArchiveMode != ArchiveGraph || app.ArchiveDialOpen {
-		t.Fatalf("expected ArchiveMode=ArchiveGraph after press-drag release on 脉络 circle, got mode=%v open=%v",
+	if app.ArchiveMode != ArchiveTimeline || app.ArchiveDialOpen {
+		t.Fatalf("expected ArchiveMode=ArchiveTimeline after press-drag release on 时间线 circle, got mode=%v open=%v",
 			app.ArchiveMode, app.ArchiveDialOpen)
 	}
-	if _, ok := tt.Find("切换视窗（当前脉络）"); !ok {
-		t.Fatalf("expected main circle icon/state to update to 切换视窗（当前脉络）")
+	if _, ok := tt.Find("切换视窗（当前时间线）"); !ok {
+		t.Fatalf("expected main circle icon/state to update to 切换视窗（当前时间线）")
 	}
 }
 
@@ -818,23 +811,23 @@ func TestOrbDialFloatAnimationMonochromeAndNoBoxShadow(t *testing.T) {
 	tt.FingerDown(ax, ay)
 	tt.Advance(35 * time.Millisecond)
 	tt.Frame()
-	altEarly, ok := tt.Find("脉络")
+	altEarly, ok := tt.Find("时间线")
 	if !ok {
-		t.Fatalf("expected single 脉络 orb to start floating up on press down")
+		t.Fatalf("expected single 时间线 orb to start floating up on press down")
 	}
 	tt.Advance(140 * time.Millisecond)
 	tt.Frame()
-	altMid, _ := tt.Find("脉络")
+	altMid, _ := tt.Find("时间线")
 	if !(altEarly.Y > altMid.Y) {
 		t.Fatalf("expected Mind Palace single orb to float upward smoothly: earlyY=%.1f midY=%.1f", altEarly.Y, altMid.Y)
 	}
 
-	// Slide finger up onto the floating orb and release -> switches to ArchiveGraph!
+	// Slide finger up onto the floating orb and release -> switches to ArchiveTimeline!
 	for i := 0; i < 6; i++ {
 		tt.Advance(45 * time.Millisecond)
 		tt.Frame()
 	}
-	altSettled, _ := tt.Find("脉络")
+	altSettled, _ := tt.Find("时间线")
 	tt.FingerMove(altSettled.X+altSettled.W*0.5, altSettled.Y+altSettled.H*0.5)
 	tt.Advance(80 * time.Millisecond)
 	tt.Frame()
@@ -843,8 +836,8 @@ func TestOrbDialFloatAnimationMonochromeAndNoBoxShadow(t *testing.T) {
 		tt.Advance(50 * time.Millisecond)
 		tt.Frame()
 	}
-	if app.ArchiveMode != ArchiveGraph {
-		t.Fatalf("expected Mind Palace mode to switch to ArchiveGraph after press-slide, got %v", app.ArchiveMode)
+	if app.ArchiveMode != ArchiveTimeline {
+		t.Fatalf("expected Mind Palace mode to switch to ArchiveTimeline after press-slide, got %v", app.ArchiveMode)
 	}
 }
 
@@ -874,11 +867,14 @@ func TestMindPalaceTagConvergenceAndZeroHashSlop(t *testing.T) {
 		t1 := extraTags[i%len(extraTags)]
 		t2 := extraTags[(i+3)%len(extraTags)]
 		tags := []string{t1, t2}
+		folder := t1
 		if i == 17 {
 			tags = []string{"苔藓微景观"}
+			folder = "苔藓微景观"
 		}
 		err := app.Deps.Store.UpsertNode(domain.IdeaNode{
 			ID:                    fmt.Sprintf("orb_extra_%d", i),
+			Folder:                folder,
 			Title:                 fmt.Sprintf("测试灵感第 %d 号", i+1),
 			ConversationalSummary: "验证多标签场景下思维宫殿的收敛筛选与去井号贴片。",
 			Tags:                  tags,
@@ -923,7 +919,7 @@ func TestMindPalaceTagConvergenceAndZeroHashSlop(t *testing.T) {
 		t.Fatalf("expected ArchiveTagDrawerOpen=true")
 	}
 	if !tt.HasText("旧版脏井号") || !tt.HasText("苔藓微景观") {
-		t.Fatalf("expected cleaned & long-tail tags inside drawer, texts=%v", tt.Texts())
+		t.Fatalf("expected cleaned & long-tail topics inside drawer, texts=%v", tt.Texts())
 	}
 	assertAuditNoHashPrefixes(t, "mind_palace_drawer", tt.Texts())
 
@@ -934,15 +930,15 @@ func TestMindPalaceTagConvergenceAndZeroHashSlop(t *testing.T) {
 	if app.ArchiveTagDrawerOpen {
 		t.Fatalf("expected ArchiveTagDrawerOpen=false after selecting tag")
 	}
-	if app.ActiveTag != "苔藓微景观" {
-		t.Fatalf("expected ActiveTag='苔藓微景观', got %q", app.ActiveTag)
+	if app.ActiveTopic != "苔藓微景观" {
+		t.Fatalf("expected ActiveTopic='苔藓微景观', got %q", app.ActiveTopic)
 	}
 	if r, ok := tt.Find("苔藓微景观"); !ok || r.Y > 140 || !tt.HasText("测试灵感第 18 号") {
 		t.Fatalf("expected selected overflow tag pinned in top inline bar (Y <= 140) & matching card visible, ok=%v rect=%+v", ok, r)
 	}
 
 	// 3. Verify Detail Sheet & Evidence Sheet & Roam have zero '#' prefixes.
-	app.ActiveTag = ""
+	app.ActiveTopic = ""
 	app.SelectNode("orb_tulip")
 	app.DetailSheetOpen = true
 	settleAudit(tt)

@@ -76,6 +76,29 @@ func (s *OrganizeService) ListTopics() ([]Topic, error) {
 			t.LatestAt = m.CapturedAt
 		}
 	}
+	// Ideas without any capture yet (imported or hand-made) still own a topic.
+	seenNode := map[string]bool{}
+	for _, m := range moments {
+		seenNode[m.NodeID] = true
+	}
+	for _, n := range nodes {
+		if seenNode[n.ID] {
+			continue
+		}
+		name := domain.ResolveIdeaFolder(n)
+		key := topicKey(name)
+		t, ok := byKey[key]
+		if !ok {
+			t = &Topic{Name: name}
+			byKey[key] = t
+			order = append(order, key)
+		}
+		t.Count++
+		if n.UpdatedAt.After(t.LatestAt) {
+			t.LatestAt = n.UpdatedAt
+		}
+	}
+
 	out := make([]Topic, 0, len(order))
 	for _, key := range order {
 		t := *byKey[key]

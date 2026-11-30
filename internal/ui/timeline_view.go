@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -9,7 +10,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/mobile"
 	"github.com/pengstem/neromancer/internal/domain"
+	"github.com/pengstem/neromancer/internal/service"
 )
+
+// The timeline is the Mind Palace's second way of looking at a topic: the
+// same ideas as the cards, laid out by when they happened. Each moment is one
+// capture, or one slice of a long capture that talked about several things.
 
 var timelineQuestions = []string{
 	"我下一步可以怎么学",
@@ -17,37 +23,52 @@ var timelineQuestions = []string{
 	"我前面的学习方法有什么问题",
 }
 
-func (a *App) timelineHasAxis(id string) bool {
-	for _, axis := range a.TimelineAxes {
-		if axis.ID == id {
-			return true
+// topicMoments returns the cached moments of topic (empty = every topic).
+func (a *App) topicMoments(topic string) []service.TopicMoment {
+	topic = strings.TrimSpace(topic)
+	if topic == "" {
+		return a.Moments
+	}
+	var out []service.TopicMoment
+	for _, m := range a.Moments {
+		if domain.SameAxisName(m.Topic, topic) {
+			out = append(out, m)
 		}
 	}
-	return false
+	return out
 }
 
-func (a *App) currentTimelineAxis() (domain.TimelineAxis, bool) {
-	for _, axis := range a.TimelineAxes {
-		if axis.ID == a.TimelineAxisID {
-			return axis, true
-		}
+// visibleMoments applies the palace's tag and search filters to the timeline.
+func (a *App) visibleMoments() []service.TopicMoment {
+	moments := a.topicMoments(a.ActiveTopic)
+	q := strings.ToLower(strings.TrimSpace(a.SearchQuery))
+	tag := cleanTagLabel(a.ActiveTag)
+	if q == "" && tag == "" {
+		return moments
 	}
-	return domain.TimelineAxis{}, false
+	var out []service.TopicMoment
+	for _, m := range moments {
+		node := a.NodeByID[m.NodeID]
+		if tag != "" && !nodeHasTag(node, tag) {
+			continue
+		}
+		if q != "" {
+			hay := strings.ToLower(m.Title + " " + m.Body + " " + m.Topic + " " + strings.Join(node.Tags, " "))
+			if !strings.Contains(hay, q) {
+				continue
+			}
+		}
+		out = append(out, m)
+	}
+	return out
 }
 
-func (a *App) openTimeline() {
-	a.WorkbenchOpen = false
-	a.closeOrbDials()
+func (a *App) openTimelinePost(m service.TopicMoment) {
 	a.TimelineOpen = true
-	a.TimelinePostOpen = false
-	a.TimelineDrawerOpen = false
-	a.TimelinePortraitAsk = false
-	if a.TimelinePortrait == "" && a.Deps.Timeline != nil {
-		a.TimelinePortrait = a.Deps.Timeline.LatestPortrait()
-	}
-	if !a.timelineHasAxis(a.TimelineAxisID) && len(a.TimelineAxes) > 0 {
-		a.TimelineAxisID = a.TimelineAxes[0].ID
-	}
+	a.TimelinePostOpen = true
+	a.TimelinePostTopic = m.Topic
+	a.TimelineFocusCardID = m.ID
+	a.TimelinePostScroll.Y = 0
 }
 
 func (a *App) closeTimeline() {
@@ -55,170 +76,137 @@ func (a *App) closeTimeline() {
 	a.TimelineOpen = false
 	a.TimelinePostOpen = false
 	a.TimelineDrawerOpen = false
-	a.TimelineSearchOpen = false
 	a.TimelinePortraitAsk = false
 }
 
-func (a *App) openTimelinePost(cardID string) {
-	a.TimelinePostOpen = true
-	a.TimelineFocusCardID = cardID
-	a.TimelinePostScroll.Y = 0
+func (a *App) openTimelineDrawer() {
+	if a.TimelinePortrait == "" && a.Deps.Timeline != nil {
+		a.TimelinePortrait = a.Deps.Timeline.LatestPortrait()
+	}
+	a.TimelineOpen = true
+	a.TimelineDrawerOpen = true
 }
 
+// renderArchiveTimeline draws the timeline inside the Mind Palace body.
+func (a *App) renderArchiveTimeline(c *ui.Context, pal SurfacePalette, phone bool) {
+	moments := a.visibleMoments()
+	padX := float32(16)
+	ui.Box(c).Key("archive_timeline_wrap").Grow(1).FillWidth().MinHeight(0).Children(func() {
+		ui.Scroll(c).Key("timeline_axis_scroll").Fill().TrackScroll(&a.TimelineScroll).
+			HandleInput(func(ev ui.InputEvent) bool {
+				return a.handleSpaceBoundaryScroll(ev, SpaceDashboard, a.TimelineScroll.Y >= a.TimelineScroll.MaxY-1)
+			}).
+			Children(func() {
+				ui.Column(c).FillWidth().Padding(10, padX, 96, padX).Children(func() {
+					if len(moments) == 0 {
+						a.renderArchiveEmpty(c, pal, "这里还没有记录")
+						return
+					}
+					for i, m := range moments {
+						if i > 0 {
+							gap := domain.CardGapDIP(moments[i-1].CapturedAt, m.CapturedAt)
+							ui.Row(c).Key("tl_gap_" + m.ID).FillWidth().Height(gap).Children(func() {
+								ui.Box(c).Grow(1)
+								ui.Box(c).Width(1.5).FillHeight().Background(pal.Border)
+								ui.Box(c).Grow(1)
+							})
+						}
+						a.renderTimelineRow(c, pal, m, i)
+					}
+				})
+			})
+		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(42).PassThrough().
+			LinearGradient(ui.LinearGradient{From: pal.Canvas.Alpha(0), To: pal.Canvas, Angle: 180, Oklab: true})
+	})
+}
+
+func (a *App) renderTimelineRow(c *ui.Context, pal SurfacePalette, m service.TopicMoment, index int) {
+	left := index%2 == 0
+	dotCol := ColorsForTheme(a.NodeByID[m.NodeID].Theme).Mid
+	stamp := func(alignEnd bool) {
+		col := ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(2).Padding(0, 10)
+		if alignEnd {
+			col.AlignItems(ui.End)
+		}
+		col.Children(func() {
+			ui.Text(c, formatChineseShortDate(m.CapturedAt)).FontSize(FontMeta).FontWeight(600).
+				FontFeatures("tnum").TextColor(pal.InkSecondary).SingleLine()
+			if a.ActiveTopic == "" {
+				ui.Text(c, m.Topic).FontSize(FontCaption).TextColor(pal.InkMuted).SingleLine()
+			}
+		})
+	}
+	ui.Row(c).Key("tl_row_" + m.ID).FillWidth().AlignItems(ui.Center).Children(func() {
+		if left {
+			ui.Box(c).Grow(1).Basis(0).MinWidth(0).Children(func() { a.renderTimelineFace(c, pal, m) })
+			ui.Box(c).Size(9, 9).Radius(4.5).Background(dotCol).Border(2, pal.Canvas).Shrink(0)
+			stamp(false)
+			return
+		}
+		stamp(true)
+		ui.Box(c).Size(9, 9).Radius(4.5).Background(dotCol).Border(2, pal.Canvas).Shrink(0)
+		ui.Box(c).Grow(1).Basis(0).MinWidth(0).Children(func() { a.renderTimelineFace(c, pal, m) })
+	})
+}
+
+// renderTimelineFace is one picture plus one plain sentence. Without a
+// picture the sentence itself becomes the picture, set large on paper.
+func (a *App) renderTimelineFace(c *ui.Context, pal SurfacePalette, m service.TopicMoment) {
+	btn := StyleSurfaceCard(ui.ButtonBase(c).Key("tl_card_"+m.ID).FillWidth().Clip(), pal).
+		Cursor(ui.CursorPointer).Label(m.Title)
+	mobile.Ink(btn)
+	btn.OnClick(func() {
+		mygo.Haptics.Selection()
+		a.openTimelinePost(m)
+	}).Children(func() {
+		if src := a.loadCachedImage(m.ImagePath); src != nil {
+			ui.Image(c, src).FillWidth().Height(108).Fit(ui.Cover)
+			ui.Text(c, m.Title).FontSize(FontBody).FontWeight(600).LineHeight(1.42).TextColor(pal.Ink).
+				Padding(9, 12, 11, 12).MaxLines(3)
+			return
+		}
+		ui.Text(c, m.Title).FontSize(FontCardTitle+1).FontWeight(600).LineHeight(1.4).TextColor(pal.Ink).
+			Padding(16, 14).MaxLines(4)
+	})
+}
+
+// renderTimeline draws the full-page post for one topic (opened from a
+// moment) and the ask-a-question drawer. The axis itself lives in the palace.
 func (a *App) renderTimeline(c *ui.Context) {
 	if !a.TimelineOpen {
 		return
 	}
 	pal := a.Palette()
-	top, _, bottom, _ := c.SafeArea()
-	ui.Column(c).Key("timeline_page").Absolute().Fill().ZIndex(80).Background(pal.Canvas).Children(func() {
-		if a.TimelinePostOpen {
+	if a.TimelinePostOpen {
+		top, _, bottom, _ := c.SafeArea()
+		ui.Column(c).Key("timeline_page").Absolute().Fill().ZIndex(80).Background(pal.Canvas).Children(func() {
 			a.renderTimelinePost(c, pal, top, bottom)
-			return
-		}
-		a.renderTimelineAxisPage(c, pal, top, bottom)
-	})
+		})
+	}
 	a.renderTimelineDrawer(c, pal)
-}
-
-func (a *App) renderTimelineAxisPage(c *ui.Context, pal SurfacePalette, top, bottom float32) {
-	axis, ok := a.currentTimelineAxis()
-	name := "时间线"
-	if ok {
-		name = axis.Name
+	if !a.TimelinePostOpen && !a.TimelineDrawerOpen {
+		a.TimelineOpen = false
 	}
-	ui.Column(c).Fill().Padding(top+12, 16, 0, 16).Gap(12).Children(func() {
-		a.renderTimelineChrome(c, pal, name, false)
-		ui.Scroll(c).Key("timeline_axis_scroll").Grow(1).FillWidth().MinHeight(0).TrackScroll(&a.TimelineScroll).Children(func() {
-			cards := domain.CardsOnAxis(a.TimelineCards, a.TimelineAxisID)
-			if len(cards) == 0 {
-				ui.Text(c, "还没有一根轴。保存录音时选择切开，事情就会出现在这里。").
-					FontSize(FontBody).LineHeight(1.6).TextColor(pal.InkSecondary).Padding(24, 8)
-				return
-			}
-			ui.Column(c).FillWidth().Padding(8, 0, 24, 0).Children(func() {
-				for i, card := range cards {
-					if i > 0 {
-						gap := domain.CardGapDIP(cards[i-1].CapturedAt, card.CapturedAt)
-						ui.Row(c).Key("tl_gap_" + card.ID).FillWidth().Height(gap).AlignItems(ui.Stretch).Children(func() {
-							ui.Box(c).Grow(1)
-							ui.Box(c).Width(2).Background(pal.Border)
-							ui.Box(c).Grow(1)
-						})
-					}
-					a.renderTimelineCard(c, pal, card, i)
-				}
-			})
-		})
-		ui.Row(c).FillWidth().Padding(8, 0, 12+bottom, 0).Children(func() {
-			if GhostIconAction(c, "timeline_ask", IconBubble, "问一句", false).Clicked() {
-				mygo.Haptics.Selection()
-				a.TimelineDrawerOpen = true
-			}
-		})
-	})
-}
-
-func (a *App) renderTimelineChrome(c *ui.Context, pal SurfacePalette, title string, post bool) {
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-		if post {
-			if GhostIconAction(c, "timeline_back", IconChevronLeft, "回到时间线", false).Clicked() {
-				a.flushTitleDrafts()
-				a.TimelinePostOpen = false
-			}
-		} else if a.TimelineSearchOpen {
-			field := ui.TextInputBase(c.Key("timeline_search"), &a.TimelineSearch).
-				Placeholder("轴的名字").
-				PlaceholderColor(pal.InkMuted).
-				TextColor(pal.Ink).
-				FontSize(FontBody).
-				Label("轴的名字").
-				Search().
-				Grow(1).MinWidth(0)
-			if field.Submitted() {
-				a.jumpTimelineSearch()
-			}
-		} else if GhostIconAction(c, "timeline_search_open", IconSearch, "找一根轴", false).Clicked() {
-			a.TimelineSearchOpen = true
-		}
-		if !a.TimelineSearchOpen || post {
-			ui.Text(c, title).FontSize(FontTitle).Bold().TextColor(pal.Ink).Grow(1).MinWidth(0).SingleLine()
-		}
-		if GhostIconAction(c, "timeline_close", IconClose, "离开时间线", false).Clicked() {
-			mygo.Haptics.Selection()
-			a.closeTimeline()
-		}
-	})
-}
-
-func (a *App) jumpTimelineSearch() {
-	if strings.TrimSpace(a.TimelineSearch) == "" {
-		a.TimelineSearchOpen = false
-		return
-	}
-	axis, ok := domain.FirstMatchingAxis(a.TimelineAxes, a.TimelineSearch)
-	if !ok {
-		a.setErrorBanner("没有对上的轴")
-		return
-	}
-	a.TimelineAxisID = axis.ID
-	a.TimelinePostOpen = false
-	a.TimelineScroll.Y = 0
-	a.TimelineSearchOpen = false
-	a.TimelineSearch = ""
-}
-
-func (a *App) renderTimelineCard(c *ui.Context, pal SurfacePalette, card domain.TimelineCard, index int) {
-	left := index%2 == 0
-	ui.Row(c).Key("tl_row_" + card.ID).FillWidth().AlignItems(ui.Center).Children(func() {
-		if left {
-			a.renderTimelineCardFace(c, pal, card)
-			ui.Box(c).Size(10, 10).Radius(5).Background(pal.Ink).Shrink(0).Margin(0, 6)
-			ui.Box(c).Grow(1)
-			return
-		}
-		ui.Box(c).Grow(1)
-		ui.Box(c).Size(10, 10).Radius(5).Background(pal.Ink).Shrink(0).Margin(0, 6)
-		a.renderTimelineCardFace(c, pal, card)
-	})
-}
-
-func (a *App) renderTimelineCardFace(c *ui.Context, pal SurfacePalette, card domain.TimelineCard) {
-	btn := ui.ButtonBase(c).Key("tl_card_"+card.ID).
-		Width(168).Radius(RadiusCard).Clip().
-		Background(pal.SoftPanel).Border(1, pal.Border.Alpha(0.7)).
-		Cursor(ui.CursorPointer).Label(card.Title)
-	mobile.Ink(btn)
-	btn.OnClick(func() {
-		mygo.Haptics.Selection()
-		a.openTimelinePost(card.ID)
-	}).Children(func() {
-		src := a.loadCachedImage(card.ImagePath)
-		if src != nil {
-			ui.Image(c, src).FillWidth().Height(112).Fit(ui.Cover)
-			ui.Text(c, card.Title).FontSize(FontBody).LineHeight(1.45).TextColor(pal.Ink).
-				Padding(8, 10, 10, 10).MaxLines(3)
-			return
-		}
-		ui.Text(c, card.Title).FontSize(FontHero).LineHeight(1.35).TextColor(pal.Ink).
-			Padding(16, 12).MaxLines(4)
-	})
 }
 
 func (a *App) renderTimelinePost(c *ui.Context, pal SurfacePalette, top, bottom float32) {
 	a.maybeScrollToTimelineCard(c)
-	axis, _ := a.currentTimelineAxis()
-	title := axis.Name
+	title := strings.TrimSpace(a.TimelinePostTopic)
 	if title == "" {
 		title = "这一篇"
 	}
-	cards := domain.CardsOnAxis(a.TimelineCards, a.TimelineAxisID)
+	moments := a.topicMoments(a.TimelinePostTopic)
 	ui.Column(c).Fill().Padding(top+12, 16, bottom+12, 16).Gap(12).Children(func() {
-		a.renderTimelineChrome(c, pal, title, true)
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+			if GhostIconAction(c, "timeline_back", IconChevronLeft, "回到时间线", false).Clicked() {
+				a.closeTimeline()
+			}
+			ui.Text(c, title).FontSize(FontTitle).Bold().TextColor(pal.Ink).Grow(1).MinWidth(0).SingleLine()
+		})
 		ui.Scroll(c).Key("timeline_post_scroll").Grow(1).FillWidth().MinHeight(0).TrackScroll(&a.TimelinePostScroll).Children(func() {
-			ui.Column(c).FillWidth().Gap(22).Padding(4, 0, 12, 0).Children(func() {
-				for _, card := range cards {
-					a.renderTimelineSection(c, pal, card)
+			ui.Column(c).FillWidth().Gap(26).Padding(6, 4, 24, 4).Children(func() {
+				for _, m := range moments {
+					a.renderTimelineSection(c, pal, m)
 				}
 			})
 		})
@@ -253,37 +241,50 @@ func (a *App) timelineSectionHandle(id string) *ui.Handle {
 	return a.TimelineSectionHandles[id]
 }
 
-func (a *App) renderTimelineSection(c *ui.Context, pal SurfacePalette, card domain.TimelineCard) {
-	ui.Column(c).Key("tl_section_" + card.ID).Bind(a.timelineSectionHandle(card.ID)).FillWidth().Gap(8).Children(func() {
+func momentSectionTitle(m service.TopicMoment) string {
+	when := m.CapturedAt.Format("1月2日 15:04")
+	if place := strings.TrimSpace(m.Place); place != "" {
+		return when + " · " + place
+	}
+	return when
+}
+
+// renderTimelineSection is one entry of the post: when and where, the
+// card's sentence (editable for split slices), then the user's own words.
+func (a *App) renderTimelineSection(c *ui.Context, pal SurfacePalette, m service.TopicMoment) {
+	ui.Column(c).Key("tl_section_" + m.ID).Bind(a.timelineSectionHandle(m.ID)).FillWidth().Gap(8).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Text(c, card.SectionTitle()).FontSize(FontCardTitle).Bold().TextColor(pal.Ink).Grow(1).MinWidth(0)
-			if GhostIconAction(c, "tl_jump_"+card.ID, IconShare, "看原始记录", false).Clicked() {
-				a.openTimelineEvidence(card)
+			SectionEyebrow(c, pal, momentSectionTitle(m), false).Grow(1)
+			if GhostIconAction(c, "tl_jump_"+m.ID, IconArchive, "看原始记录", false).Size(28, 28).Clicked() {
+				a.openTimelineEvidence(m)
 			}
 		})
-		field := ui.TextInputBase(c.Key("tl_title_"+card.ID), a.cardTitlePtr(card)).
-			FontSize(FontBody).
-			TextColor(pal.Ink).
-			Placeholder("卡片上的那句").
-			Label("卡片上的那句").
-			FillWidth()
-		_ = field
-		if strings.TrimSpace(card.Body) != "" {
-			ui.Text(c, card.Body).FontSize(FontBody).LineHeight(1.65).TextColor(pal.Ink)
+		if m.CardID != "" {
+			ui.TextInputBase(c.Key("tl_title_"+m.ID), a.cardTitlePtr(m.CardID, m.Title)).
+				FontSize(FontCardTitle).FontWeight(600).
+				TextColor(pal.Ink).
+				Placeholder("卡片上的那句").
+				Label("卡片上的那句").
+				FillWidth()
+		} else {
+			ui.Text(c, m.Title).FontSize(FontCardTitle).FontWeight(600).TextColor(pal.Ink)
+		}
+		if strings.TrimSpace(m.Body) != "" {
+			ui.Text(c, m.Body).FontSize(FontBody+1).LineHeight(1.72).TextColor(pal.Ink)
 		}
 	})
 }
 
-func (a *App) cardTitlePtr(card domain.TimelineCard) *string {
+func (a *App) cardTitlePtr(cardID, title string) *string {
 	if a.TimelineTitlePtrs == nil {
 		a.TimelineTitlePtrs = map[string]*string{}
 	}
-	if p := a.TimelineTitlePtrs[card.ID]; p != nil {
+	if p := a.TimelineTitlePtrs[cardID]; p != nil {
 		return p
 	}
-	text := card.Title
-	a.TimelineTitlePtrs[card.ID] = &text
-	return a.TimelineTitlePtrs[card.ID]
+	text := title
+	a.TimelineTitlePtrs[cardID] = &text
+	return a.TimelineTitlePtrs[cardID]
 }
 
 func (a *App) flushTitleDrafts() {
@@ -306,28 +307,22 @@ func (a *App) flushTitleDrafts() {
 			changed = true
 		}
 	}
+	a.TimelineTitlePtrs = nil
 	if changed {
 		_ = a.ReloadVault()
 	}
 }
 
-func (a *App) openTimelineEvidence(card domain.TimelineCard) {
+func (a *App) openTimelineEvidence(m service.TopicMoment) {
 	a.flushTitleDrafts()
-	for _, ev := range a.AllEvidences {
-		if ev.ID == card.EvidenceID {
-			a.SelectNode(ev.NodeID)
-			break
-		}
+	if m.NodeID != "" {
+		a.SelectNode(m.NodeID)
 	}
-	a.FocusEvidenceID = card.EvidenceID
+	a.FocusEvidenceID = m.EvidenceID
 	a.EvidenceModalOpen = true
 }
 
 func (a *App) renderTimelineDrawer(c *ui.Context, pal SurfacePalette) {
-	if !a.TimelineOpen {
-		a.TimelineDrawerOpen = false
-		return
-	}
 	sheetBg := pal.Card
 	mobile.Sheet(c, &a.TimelineDrawerOpen, mobile.SheetOptions{
 		Detents:    []float32{0.78, 0.5},
@@ -338,6 +333,7 @@ func (a *App) renderTimelineDrawer(c *ui.Context, pal SurfacePalette) {
 			RenderSheetHeader(c, pal, SheetHeaderProps{
 				Icon:     IconBubble,
 				Title:    "问一句",
+				Subtitle: "它会读你所有主题里的原话来回答",
 				CloseKey: "timeline_drawer_close",
 				OnClose: func() {
 					a.TimelineDrawerOpen = false
@@ -348,8 +344,8 @@ func (a *App) renderTimelineDrawer(c *ui.Context, pal SurfacePalette) {
 				ui.Column(c).FillWidth().Gap(10).Children(func() {
 					for i, question := range timelineQuestions {
 						q := question
-						btn := ui.ButtonBase(c).Key("tl_q_"+string(rune('a'+i))).
-							FillWidth().Padding(10, 12).Radius(RadiusControl).
+						btn := ui.ButtonBase(c).Key(fmt.Sprintf("tl_q_%d", i)).
+							FillWidth().Padding(11, 14).Radius(RadiusControl).
 							Background(pal.SoftPanel).AlignItems(ui.Start).
 							Cursor(ui.CursorPointer).Label(q)
 						mobile.Ink(btn)
@@ -359,23 +355,23 @@ func (a *App) renderTimelineDrawer(c *ui.Context, pal SurfacePalette) {
 							ui.Text(c, q).FontSize(FontBody).TextColor(pal.Ink)
 						})
 					}
-					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.TextInputBase(c.Key("timeline_chat_draft"), &a.TimelineChatDraft).
-							Placeholder("或者自己问").
-							Label("自己问").
-							Grow(1).MinWidth(0)
-						send := ui.ButtonBase(c).Key("timeline_chat_send").
-							Padding(8, 12).Radius(RadiusControl).
-							Background(pal.Ink).Cursor(ui.CursorPointer).Label("发送")
-						mobile.Ink(send)
-						send.OnClick(func() {
-							a.askTimeline(a.TimelineChatDraft)
-						}).Children(func() {
-							ui.Text(c, "发送").FontSize(FontMeta).Bold().TextColor(pal.Card)
+					ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Padding(4, 0, 0, 0).Children(func() {
+						ui.Box(c).Grow(1).MinWidth(0).Padding(9, 12).Radius(RadiusControl).
+							Background(pal.Card).Border(1, pal.Border).Children(func() {
+							ui.TextInputBase(c.Key("timeline_chat_draft"), &a.TimelineChatDraft).
+								Placeholder("或者自己问").
+								PlaceholderColor(pal.InkMuted).
+								TextColor(pal.Ink).
+								FontSize(FontBody).
+								Label("自己问").
+								FillWidth()
 						})
+						if PillAction(c, "timeline_chat_send", nil, "发送", true).Clicked() {
+							a.askTimeline(a.TimelineChatDraft)
+						}
 					})
 					if strings.TrimSpace(a.TimelineChatAnswer) != "" {
-						ui.Text(c, a.TimelineChatAnswer).FontSize(FontBody).LineHeight(1.6).TextColor(pal.Ink)
+						ui.Text(c, a.TimelineChatAnswer).FontSize(FontBody).LineHeight(1.65).TextColor(pal.Ink).Padding(4, 2)
 					}
 					ui.Box(c).FillWidth().Height(1).Background(pal.Border.Alpha(0.75))
 					a.renderTimelinePortraitAsk(c, pal)
@@ -386,44 +382,26 @@ func (a *App) renderTimelineDrawer(c *ui.Context, pal SurfacePalette) {
 }
 
 func (a *App) renderTimelinePortraitAsk(c *ui.Context, pal SurfacePalette) {
-	ui.Text(c, "画像不会自己写。要写的话，用的是各条线上你的原话。").
+	ui.Text(c, "画像不会自己写。要写的话，只用你在各个主题里说过的原话。").
 		FontSize(FontMeta).LineHeight(1.5).TextColor(pal.InkSecondary)
 	if strings.TrimSpace(a.TimelinePortrait) != "" && !a.TimelinePortraitAsk {
-		ui.Text(c, a.TimelinePortrait).FontSize(FontBody).LineHeight(1.6).TextColor(pal.Ink)
+		ui.Text(c, a.TimelinePortrait).FontSize(FontBody).LineHeight(1.65).TextColor(pal.Ink)
 	}
 	if !a.TimelinePortraitAsk {
-		btn := ui.ButtonBase(c).Key("timeline_portrait_open").
-			Padding(8, 12).Radius(RadiusControl).
-			Background(pal.SoftPanel).Cursor(ui.CursorPointer).Label("写一段画像")
-		mobile.Ink(btn)
-		btn.OnClick(func() {
+		if PillAction(c, "timeline_portrait_open", nil, "写一段画像", false).Clicked() {
 			a.TimelinePortraitAsk = true
-		}).Children(func() {
-			ui.Text(c, "写一段画像").FontSize(FontBody).TextColor(pal.Ink)
-		})
+		}
 		return
 	}
-	ui.Text(c, "用各条时间线上你的原话，写一段画像？").FontSize(FontBody).TextColor(pal.Ink)
+	ui.Text(c, "用你各个主题里的原话，写一段画像？").FontSize(FontBody).TextColor(pal.Ink)
 	ui.Row(c).Gap(8).Children(func() {
-		allow := ui.ButtonBase(c).Key("timeline_portrait_allow").
-			Padding(8, 12).Radius(RadiusControl).
-			Background(pal.Ink).Cursor(ui.CursorPointer).Label("允许")
-		mobile.Ink(allow)
-		allow.OnClick(func() {
+		if PillAction(c, "timeline_portrait_allow", nil, "允许", true).Clicked() {
 			a.TimelinePortraitAsk = false
 			a.writeTimelinePortrait()
-		}).Children(func() {
-			ui.Text(c, "允许").FontSize(FontMeta).Bold().TextColor(pal.Card)
-		})
-		skip := ui.ButtonBase(c).Key("timeline_portrait_skip").
-			Padding(8, 12).Radius(RadiusControl).
-			Background(pal.SoftPanel).Cursor(ui.CursorPointer).Label("先不用")
-		mobile.Ink(skip)
-		skip.OnClick(func() {
+		}
+		if PillAction(c, "timeline_portrait_skip", nil, "先不用", false).Clicked() {
 			a.TimelinePortraitAsk = false
-		}).Children(func() {
-			ui.Text(c, "先不用").FontSize(FontMeta).TextColor(pal.Ink)
-		})
+		}
 	})
 }
 
@@ -437,7 +415,7 @@ func (a *App) askTimeline(question string) {
 		return
 	}
 	a.TimelineChatDraft = ""
-	a.RunAsync("正在看这些时间线…", func(ctx context.Context) error {
+	a.RunAsync("正在翻你的记录…", func(ctx context.Context) error {
 		answer, err := a.Deps.Timeline.Answer(ctx, question)
 		if err != nil {
 			return err
@@ -460,4 +438,13 @@ func (a *App) writeTimelinePortrait() {
 		a.Dispatch(func() { a.TimelinePortrait = portrait })
 		return nil
 	})
+}
+
+func nodeHasTag(n domain.IdeaNode, tag string) bool {
+	for _, t := range n.Tags {
+		if cleanTagLabel(t) == tag {
+			return true
+		}
+	}
+	return false
 }

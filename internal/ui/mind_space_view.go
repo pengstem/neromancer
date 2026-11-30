@@ -13,47 +13,36 @@ import (
 	"github.com/pengstem/neromancer/internal/service"
 )
 
+// The Mind Palace (思维宫殿) is where every idea lives. Ideas are grouped one
+// way only — by topic — and each topic can be read as cards or as a timeline.
+
 func (a *App) renderArchiveView(c *ui.Context, pushDist, pushThreshold float32) {
 	pal := a.Palette()
 	phone := a.isPhoneLayout(c)
 	_, _, bottomSafe, _ := c.SafeArea()
-	isGraph := a.ArchiveMode == ArchiveGraph
 
 	ui.Column(c).Key("space_archive_root").Fill().Background(pal.Canvas).Children(func() {
+		listPane := func() {
+			ui.Column(c).Fill().MinHeight(0).Children(func() {
+				a.renderArchiveHeader(c, pal, phone)
+				a.renderArchiveTitleAndTabs(c, pal, phone)
+				a.renderArchiveBody(c, pal, phone)
+			})
+		}
 		if !phone {
-			// Wide Desktop: Master-Detail Split above the unified bottom return bar.
-			leftW := float32(420)
-			if isGraph {
-				leftW = 440
-			}
+			// Wide desktop: list on the left, the selected idea on the right.
 			ui.Row(c).Key("space_archive_split").Grow(1).FillWidth().MinHeight(0).Background(pal.Canvas).Children(func() {
-				ui.Box(c).Width(leftW).FillHeight().Clip().Background(pal.Canvas).
+				ui.Box(c).Width(440).FillHeight().Clip().Background(pal.Canvas).
 					BorderWidth(0, 1, 0, 0).BorderColor(pal.Border.Alpha(0.7)).
-					Children(func() {
-						ui.Column(c).Fill().MinHeight(0).Children(func() {
-							a.renderArchiveHeader(c, pal, false)
-							if !isGraph {
-								a.renderArchiveTitleAndTabs(c, pal, false)
-							}
-							a.renderArchiveBody(c, pal, false)
-						})
-					})
-
+					Children(listPane)
 				ui.Box(c).Grow(1).FillHeight().Clip().Background(pal.Card).Children(func() {
 					a.renderDetailContent(c)
 				})
 			})
 		} else {
-			ui.Column(c).Key("space_archive").Grow(1).FillWidth().MinHeight(0).Clip().Background(pal.Canvas).Children(func() {
-				a.renderArchiveHeader(c, pal, true)
-				if !isGraph {
-					a.renderArchiveTitleAndTabs(c, pal, true)
-				}
-				a.renderArchiveBody(c, pal, true)
-			})
+			ui.Column(c).Key("space_archive").Grow(1).FillWidth().MinHeight(0).Clip().Background(pal.Canvas).Children(listPane)
 		}
 
-		// Bottom Pull-Up Handle Bar docked at the lower edge of the Mind Palace floor.
 		a.renderArchiveBottomHandle(c, pal, pushDist, pushThreshold, bottomSafe)
 	})
 }
@@ -65,51 +54,50 @@ func (a *App) renderArchiveHeader(c *ui.Context, pal SurfacePalette, phone bool)
 	}
 
 	portalGlow := a.mindPalacePortalPulse(c)
-	countBg := pal.Card
-	countBorder := pal.Border.Alpha(0.65)
-	countFg := pal.InkSecondary
+	countFg := pal.InkMuted
 	if portalGlow > 0.005 {
-		countBg = lerpColor(countBg, ColorVermilion.Alpha(0.12), portalGlow)
-		countBorder = lerpColor(countBorder, ColorVermilion.Alpha(0.55), portalGlow)
 		countFg = lerpColor(countFg, ColorVermilion, portalGlow*0.9)
 	}
 
-	ui.Row(c).FillWidth().Padding(12, padX, 8, padX).Gap(8).AlignItems(ui.Center).Background(pal.Canvas).Children(func() {
-		ui.Row(c).Gap(7).AlignItems(ui.Center).Shrink(1).MinWidth(0).Children(func() {
-			ui.Text(c, "思维宫殿").FontSize(FontTitle).Bold().TextColor(pal.Ink).SingleLine()
-			ui.Textf(c, "%d", len(a.Nodes)).FontSize(FontCaption).FontWeight(600).
-				FontFeatures("tnum").Padding(2, 7).Radius(RadiusPill).
-				Background(countBg).Border(1, countBorder).
+	ui.Row(c).FillWidth().Padding(14, padX, 6, padX).Gap(4).AlignItems(ui.Center).Background(pal.Canvas).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.End).Shrink(1).MinWidth(0).Children(func() {
+			ui.Text(c, "思维宫殿").FontSize(FontTitle + 2).Bold().TextColor(pal.Ink).SingleLine()
+			ui.Textf(c, "%d 条", len(a.Nodes)).FontSize(FontMeta).FontWeight(600).
+				FontFeatures("tnum").Padding(0, 0, 3, 0).
 				Scale(1.0+0.08*portalGlow, 1.0+0.08*portalGlow).
 				TextColor(countFg).SingleLine()
 		})
 
 		ui.Spacer(c).Grow(1)
 
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
-			if GhostIconAction(c, "archive_search_btn", IconSearch, "搜索宫殿", a.ArchiveSearchOpen).
-				Tooltip("搜索宫殿").Clicked() {
+		if a.ArchiveMode == ArchiveTimeline {
+			if GhostIconAction(c, "timeline_ask", IconBubble, "问一句", false).Tooltip("问一句").Clicked() {
 				mygo.Haptics.Selection()
-				a.ArchiveSearchOpen = !a.ArchiveSearchOpen
+				a.openTimelineDrawer()
 			}
-
-			if GhostIconAction(c, "archive_import_btn", IconUpload, "导入备份", false).
-				Tooltip("导入备份").Clicked() {
-				mygo.Haptics.Light()
-				a.importCapsuleAsync()
-			}
-
-			addBtn := GhostIconAction(c, "archive_quick_add_btn", IconPlus, "随手记一笔", false).
-				Bind(&a.ArchiveAddHandle).Tooltip("随手记一笔")
-			if addBtn.Clicked() {
-				mygo.Haptics.Light()
-				a.closeOrbDials()
-				a.openCaptureModal(1, a.ArchiveAddHandle.Bounds(c))
-			}
-		})
+		}
+		if GhostIconAction(c, "archive_search_btn", IconSearch, "搜索宫殿", a.ArchiveSearchOpen).
+			Tooltip("搜索宫殿").Clicked() {
+			mygo.Haptics.Selection()
+			a.ArchiveSearchOpen = !a.ArchiveSearchOpen
+		}
+		addBtn := GhostIconAction(c, "archive_quick_add_btn", IconPlus, "随手记一笔", false).
+			Bind(&a.ArchiveAddHandle).Tooltip("随手记一笔")
+		if addBtn.Clicked() {
+			mygo.Haptics.Light()
+			a.closeOrbDials()
+			a.openCaptureModal(1, a.ArchiveAddHandle.Bounds(c))
+		}
+		if GhostIconAction(c, "archive_settings_btn", IconSettings, "设置", false).
+			Tooltip("设置").Clicked() {
+			mygo.Haptics.Selection()
+			a.SettingsModalOpen = true
+		}
 	})
 }
 
+// renderArchiveBottomHandle is the quiet grabber that leads back up to the
+// dashboard. It only speaks while the user is actually pulling.
 func (a *App) renderArchiveBottomHandle(c *ui.Context, pal SurfacePalette, pushDist, pushThreshold, bottomSafe float32) {
 	progress := float32(0)
 	if pushThreshold > 0 {
@@ -125,7 +113,7 @@ func (a *App) renderArchiveBottomHandle(c *ui.Context, pal SurfacePalette, pushD
 	}
 
 	fg := pal.InkMuted
-	grabberCol := pal.InkMuted.Alpha(0.30 + 0.35*progress)
+	grabberCol := pal.InkMuted.Alpha(0.35 + 0.35*progress)
 	if ready {
 		fg = ColorVermilion
 		grabberCol = ColorVermilion.Alpha(0.78)
@@ -134,7 +122,7 @@ func (a *App) renderArchiveBottomHandle(c *ui.Context, pal SurfacePalette, pushD
 	ui.Row(c).FillWidth().Justify(ui.Center).Padding(0, 16, bottomSafe, 16).Background(pal.Canvas).Children(func() {
 		bar := ui.ButtonBase(c).Key("archive_back_home").
 			MinWidth(136).
-			Padding(8, 24, 10, 24).
+			Padding(12, 24, 12, 24).
 			Radius(RadiusPill).
 			Background(ui.Transparent).
 			Cursor(ui.CursorPointer).
@@ -144,14 +132,11 @@ func (a *App) renderArchiveBottomHandle(c *ui.Context, pal SurfacePalette, pushD
 			mygo.Haptics.Selection()
 			a.returnToDashboard()
 		}).Children(func() {
-			ui.Column(c).AlignItems(ui.Center).Gap(4).Children(func() {
-				ui.Row(c).AlignItems(ui.Center).Gap(5).Children(func() {
-					ui.Icon(c, IconChevronUp).Size(13.5, 13.5).TextColor(fg).Shrink(0)
-					if label != "" {
-						ui.Text(c, label).FontSize(11.5).FontWeight(600).TextColor(fg).SingleLine()
-					}
-				})
-				ui.Box(c).Width(36 + 12*progress).Height(3.5).Radius(2).Background(grabberCol)
+			ui.Column(c).AlignItems(ui.Center).Gap(5).Children(func() {
+				if label != "" {
+					ui.Text(c, label).FontSize(FontCaption).FontWeight(600).TextColor(fg).SingleLine()
+				}
+				ui.Box(c).Width(40 + 12*progress).Height(4).Radius(2).Background(grabberCol)
 			})
 		})
 	})
@@ -167,32 +152,32 @@ func (a *App) renderArchiveTitleAndTabs(c *ui.Context, pal SurfacePalette, phone
 	q := strings.TrimSpace(a.SearchQuery)
 	showSearch := a.ArchiveSearchOpen || q != ""
 
-	ui.Column(c).FillWidth().Padding(2, padX, 8, padX).Gap(8).Children(func() {
+	ui.Column(c).FillWidth().Padding(4, padX, 10, padX).Gap(10).Children(func() {
 		if showSearch {
-			RenderSearchBar(c, pal, "arch_search", "搜索想法、内容或主题…", "搜索想法", &a.SearchQuery)
+			RenderSearchBar(c, pal, "arch_search", "搜想法、原话或主题…", "搜索想法", &a.SearchQuery)
 		}
 
 		maxInline := 3
 		if phone && winW > 0 && winW < 385 {
 			maxInline = 2
 		}
-		inlineTags := a.buildInlineFilterTags(maxInline)
-		overflowCount := max(0, len(a.Tags)-len(inlineTags))
+		inline := a.buildInlineTopics(maxInline)
+		overflowCount := max(0, len(a.Topics)-len(inline))
 
 		ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-			a.renderTopFilterCapsule(c, pal, "arch_tag_all", "全部", a.ActiveTag == "", func() {
-				a.ActiveTag = ""
+			a.renderTopicChip(c, pal, "arch_topic_all", "全部", nil, a.ActiveTopic == "", func() {
+				a.ActiveTopic = ""
 				a.ArchiveTagDrawerOpen = false
 			})
-
-			for _, tagName := range inlineTags {
-				tName := tagName
-				isActive := cleanTagLabel(a.ActiveTag) == tName
-				a.renderTopFilterCapsule(c, pal, "arch_tag_"+tName, tName, isActive, func() {
-					if isActive {
-						a.ActiveTag = ""
+			for _, tp := range inline {
+				topic := tp
+				active := domain.SameAxisName(a.ActiveTopic, topic.Name)
+				dot := ColorsForTheme(topic.Theme).Mid
+				a.renderTopicChip(c, pal, "arch_topic_"+topic.Name, topic.Name, &dot, active, func() {
+					if active {
+						a.ActiveTopic = ""
 					} else {
-						a.ActiveTag = tName
+						a.ActiveTopic = topic.Name
 					}
 					a.ArchiveTagDrawerOpen = false
 				})
@@ -201,160 +186,91 @@ func (a *App) renderArchiveTitleAndTabs(c *ui.Context, pal SurfacePalette, phone
 			ui.Spacer(c).Grow(1)
 
 			if overflowCount > 0 || a.ArchiveTagDrawerOpen {
-				moreFg := pal.InkSecondary
-				moreBg := ui.Transparent
+				label := fmt.Sprintf("+%d", overflowCount)
 				if a.ArchiveTagDrawerOpen {
-					moreFg = pal.Ink
-					moreBg = pal.Card
+					label = "收起"
 				}
-				moreBtn := ui.ButtonBase(c).Key("arch_more_tags_btn").
-					Padding(5, 8).Radius(RadiusPill).Gap(4).AlignItems(ui.Center).Shrink(0).
-					Background(moreBg).Cursor(ui.CursorPointer).
-					Label("展开全部主题")
-				if a.ArchiveTagDrawerOpen {
-					moreBtn.Border(1, pal.Border.Alpha(0.75))
-				}
-				mobile.Ink(moreBtn)
-				moreBtn.OnClick(func() {
+				if GhostTextAction(c, "arch_more_tags_btn", IconSliders, label).Label("展开全部主题").Clicked() {
 					mygo.Haptics.Selection()
 					a.ArchiveTagDrawerOpen = !a.ArchiveTagDrawerOpen
-				}).Children(func() {
-					ui.Icon(c, IconSliders).Size(13, 13).TextColor(moreFg)
-					if overflowCount > 0 {
-						ui.Textf(c, "+%d", overflowCount).FontSize(FontMeta).FontWeight(600).
-							FontFeatures("tnum").TextColor(moreFg).SingleLine()
-					} else {
-						ui.Text(c, "收起").FontSize(FontMeta).FontWeight(600).TextColor(moreFg).SingleLine()
-					}
-				})
+				}
 			}
 		})
 
-		matchedTags := a.matchingDrawerTags(q)
-		if a.ArchiveTagDrawerOpen || (q != "" && len(matchedTags) > 0) {
-			a.renderArchiveTagDrawer(c, pal, matchedTags, q != "" && !a.ArchiveTagDrawerOpen)
+		if tag := cleanTagLabel(a.ActiveTag); tag != "" {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, "只看带「"+tag+"」的").FontSize(FontMeta).TextColor(pal.InkSecondary).SingleLine()
+				if GhostIconAction(c, "arch_clear_tag", IconClose, "不再只看这个标签", false).Size(24, 24).Clicked() {
+					a.ActiveTag = ""
+				}
+			})
+		}
+
+		if a.ArchiveTagDrawerOpen {
+			a.renderTopicDrawer(c, pal)
 		}
 	})
 }
 
-func (a *App) buildInlineFilterTags(maxInline int) []string {
-	if maxInline <= 0 || len(a.Tags) == 0 {
-		if act := cleanTagLabel(a.ActiveTag); act != "" {
-			return []string{act}
-		}
-		return nil
-	}
-
-	limit := min(len(a.Tags), maxInline)
-	out := make([]string, 0, limit)
+// buildInlineTopics picks the few most recent topics that fit on one line,
+// always keeping the selected one visible.
+func (a *App) buildInlineTopics(maxInline int) []service.Topic {
+	var out []service.Topic
 	totalRunes := 0
-	for i := 0; i < len(a.Tags) && len(out) < limit; i++ {
-		t := cleanTagLabel(a.Tags[i].Tag)
-		if t == "" {
-			continue
-		}
-		rc := utf8.RuneCountInString(t)
-		if len(out) >= 2 && totalRunes+rc > 13 {
+	for _, tp := range a.Topics {
+		if len(out) >= maxInline {
 			break
 		}
-		out = append(out, t)
+		rc := utf8.RuneCountInString(tp.Name)
+		if len(out) >= 1 && totalRunes+rc > 15 {
+			break
+		}
+		out = append(out, tp)
 		totalRunes += rc
 	}
-
-	act := cleanTagLabel(a.ActiveTag)
-	if act == "" {
+	if a.ActiveTopic == "" {
 		return out
 	}
-	for _, existing := range out {
-		if existing == act {
+	for _, tp := range out {
+		if domain.SameAxisName(tp.Name, a.ActiveTopic) {
 			return out
 		}
 	}
-	if len(out) < maxInline {
-		out = append(out, act)
-	} else if len(out) > 0 {
-		out[len(out)-1] = act
-	} else {
-		out = []string{act}
+	for _, tp := range a.Topics {
+		if domain.SameAxisName(tp.Name, a.ActiveTopic) {
+			if len(out) == 0 {
+				return []service.Topic{tp}
+			}
+			out[len(out)-1] = tp
+			return out
+		}
 	}
 	return out
 }
 
-func (a *App) matchingDrawerTags(query string) []service.TagCount {
-	qLower := strings.ToLower(strings.TrimSpace(query))
-	var out []service.TagCount
-	for _, tc := range a.Tags {
-		clean := cleanTagLabel(tc.Tag)
-		if clean == "" {
-			continue
-		}
-		if qLower != "" && !strings.Contains(strings.ToLower(clean), qLower) {
-			continue
-		}
-		out = append(out, service.TagCount{Tag: clean, Count: tc.Count})
-	}
-	return out
-}
-
-func (a *App) renderArchiveTagDrawer(c *ui.Context, pal SurfacePalette, tags []service.TagCount, searchSuggestOnly bool) {
-	if searchSuggestOnly && len(tags) > 10 {
-		tags = tags[:10]
-	}
+func (a *App) renderTopicDrawer(c *ui.Context, pal SurfacePalette) {
 	StyleSurfaceCard(
-		ui.Column(c).Key("arch_tag_drawer").FillWidth().Padding(11, 13).Gap(8),
+		ui.Column(c).Key("arch_tag_drawer").FillWidth().Padding(12, 14).Gap(10),
 		pal,
 	).Children(func() {
-		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-			headerText := "全部主题"
-			if searchSuggestOnly {
-				headerText = "匹配的主题"
-			}
-			ui.Text(c, headerText).FontSize(FontCaption).FontWeight(600).TextColor(pal.InkMuted)
-			if a.ArchiveTagDrawerOpen {
-				if GhostTextAction(c, "arch_close_tag_drawer", IconChevronUp, "收起主题").Clicked() {
-					a.ArchiveTagDrawerOpen = false
-				}
-			}
-		})
-
-		if len(tags) == 0 {
-			ui.Text(c, "没有匹配的主题词").FontSize(FontMeta).TextColor(pal.InkMuted)
+		SectionEyebrow(c, pal, "全部主题", false)
+		if len(a.Topics) == 0 {
+			ui.Text(c, "还没有主题").FontSize(FontMeta).TextColor(pal.InkMuted)
 			return
 		}
-
-		ui.Scroll(c).FillWidth().MaxHeight(184).Children(func() {
+		ui.Scroll(c).FillWidth().MaxHeight(220).Children(func() {
 			ui.Row(c).FillWidth().Wrap().Gap(6).Children(func() {
-				for _, tc := range tags {
-					tName := tc.Tag
-					tCount := tc.Count
-					active := cleanTagLabel(a.ActiveTag) == tName
-					bg := pal.SoftPanel
-					fg := pal.Ink
-					cntCol := pal.InkMuted
-					if active {
-						bg = pal.Ink
-						fg = pal.Card
-						cntCol = pal.Card.Alpha(0.72)
-					}
-
-					chip := ui.ButtonBase(c).Key("drawer_tag_" + tName).
-						Padding(5, 10).Radius(RadiusPill).Gap(4).AlignItems(ui.Center).
-						Background(bg).Cursor(ui.CursorPointer).Label(tName)
-					if !active {
-						chip.Border(1, pal.Border.Alpha(0.65))
-					}
-					mobile.Ink(chip)
-					chip.OnClick(func() {
-						mygo.Haptics.Selection()
+				for _, tp := range a.Topics {
+					topic := tp
+					active := domain.SameAxisName(a.ActiveTopic, topic.Name)
+					dot := ColorsForTheme(topic.Theme).Mid
+					a.renderTopicChipCount(c, pal, "drawer_topic_"+topic.Name, topic.Name, topic.Count, &dot, active, func() {
 						if active {
-							a.ActiveTag = ""
+							a.ActiveTopic = ""
 						} else {
-							a.ActiveTag = tName
+							a.ActiveTopic = topic.Name
 						}
 						a.ArchiveTagDrawerOpen = false
-					}).Children(func() {
-						ui.Text(c, tName).FontSize(FontMeta).FontWeight(500).TextColor(fg).SingleLine()
-						ui.Textf(c, "%d", tCount).FontSize(FontCaption).FontFeatures("tnum").TextColor(cntCol).SingleLine()
 					})
 				}
 			})
@@ -362,7 +278,13 @@ func (a *App) renderArchiveTagDrawer(c *ui.Context, pal SurfacePalette, tags []s
 	})
 }
 
-func (a *App) renderTopFilterCapsule(c *ui.Context, pal SurfacePalette, key, label string, active bool, onTap func()) {
+func (a *App) renderTopicChip(c *ui.Context, pal SurfacePalette, key, label string, dot *ui.Color, active bool, onTap func()) {
+	a.renderTopicChipCount(c, pal, key, label, -1, dot, active, onTap)
+}
+
+// renderTopicChipCount draws one topic filter. The theme colour shows only as
+// a small dot so a row of topics stays calm.
+func (a *App) renderTopicChipCount(c *ui.Context, pal SurfacePalette, key, label string, count int, dot *ui.Color, active bool, onTap func()) {
 	bg := pal.Card
 	fg := pal.InkSecondary
 	weight := 500
@@ -371,29 +293,56 @@ func (a *App) renderTopFilterCapsule(c *ui.Context, pal SurfacePalette, key, lab
 		fg = pal.Card
 		weight = 600
 	}
-
 	pill := ui.ButtonBase(c).Key(key).
-		Padding(5, 11).Radius(RadiusPill).Center().Shrink(0).
+		Padding(6, 12).Radius(RadiusPill).Gap(6).AlignItems(ui.Center).Shrink(0).
 		Background(bg).Cursor(ui.CursorPointer).Label(label)
 	if !active {
-		pill.Border(1, pal.Border.Alpha(0.65)).Shadow(0, 1, 4, 0, ui.RGBA(52, 40, 22, 0.025))
+		pill.Border(1, pal.Border)
 	}
 	mobile.Ink(pill)
 	pill.OnClick(func() {
 		mygo.Haptics.Selection()
 		onTap()
 	}).Children(func() {
-		ui.Text(c, label).FontSize(FontMeta).FontWeight(weight).TextColor(fg).SingleLine()
+		if dot != nil {
+			col := *dot
+			if active {
+				col = pal.Card
+			}
+			ui.Box(c).Size(6, 6).Radius(3).Background(col).Shrink(0)
+		}
+		ui.Text(c, label).FontSize(FontMeta + 0.5).FontWeight(weight).TextColor(fg).SingleLine()
+		if count >= 0 {
+			cnt := pal.InkMuted
+			if active {
+				cnt = pal.Card.Alpha(0.7)
+			}
+			ui.Textf(c, "%d", count).FontSize(FontCaption).FontFeatures("tnum").TextColor(cnt).SingleLine()
+		}
 	})
 }
 
 func (a *App) renderArchiveBody(c *ui.Context, pal SurfacePalette, phone bool) {
 	switch a.ArchiveMode {
-	case ArchiveGraph:
-		a.renderArchivePulseSplit(c, phone)
+	case ArchiveTimeline:
+		a.renderArchiveTimeline(c, pal, phone)
 	default:
 		a.renderArchiveCards(c, pal, phone)
 	}
+}
+
+func (a *App) renderArchiveEmpty(c *ui.Context, pal SurfacePalette, msg string) {
+	ui.Column(c).FillWidth().Padding(48, 16).Center().Gap(12).Children(func() {
+		ui.Icon(c, IconBulb).Size(22, 22).TextColor(pal.InkMuted)
+		ui.Text(c, msg).FontSize(FontBody).TextColor(pal.InkSecondary)
+		if a.ActiveTopic != "" || a.ActiveTag != "" || strings.TrimSpace(a.SearchQuery) != "" {
+			if PillAction(c, "arch_reset_filter", nil, "看全部", false).Clicked() {
+				a.ActiveTopic = ""
+				a.ActiveTag = ""
+				a.SearchQuery = ""
+			}
+		}
+	})
 }
 
 func (a *App) renderArchiveCards(c *ui.Context, pal SurfacePalette, phone bool) {
@@ -405,89 +354,17 @@ func (a *App) renderArchiveCards(c *ui.Context, pal SurfacePalette, phone bool) 
 				return a.handleSpaceBoundaryScroll(ev, SpaceDashboard, a.ArchiveScroll.Y >= a.ArchiveScroll.MaxY-1)
 			}).
 			Children(func() {
-				ui.Column(c).FillWidth().Padding(6, 16, 86, 16).Gap(10).Children(func() {
+				ui.Column(c).FillWidth().Padding(2, 16, 96, 16).Gap(12).Children(func() {
 					if len(filtered) == 0 {
-						StyleSurfaceCard(
-							ui.Column(c).FillWidth().Padding(28, 16).Center().Gap(10),
-							pal,
-						).Children(func() {
-							ui.Icon(c, IconBulb).Size(20, 20).TextColor(pal.InkMuted)
-							ui.Text(c, "还没有匹配的灵感记录").FontSize(FontBody).FontWeight(600).TextColor(pal.InkSecondary)
-							if a.ActiveTag != "" || strings.TrimSpace(a.SearchQuery) != "" {
-								if PillAction(c, "arch_reset_filter", IconClose, "查看全部", false).Clicked() {
-									a.ActiveTag = ""
-									a.SearchQuery = ""
-								}
-							}
-						})
+						a.renderArchiveEmpty(c, pal, "还没有对得上的想法")
 						return
 					}
-
 					for _, node := range filtered {
-						n := node
-						orbPal := ColorsForTheme(n.Theme)
-						isSel := !phone && n.ID == a.SelectedID
-
-						card := StyleSurfaceCard(
-							ui.ButtonBase(c).Key("arch_card_"+n.ID).FillWidth().Padding(15, 16),
-							pal,
-						).Cursor(ui.CursorPointer).Label(n.Title)
-						if isSel {
-							card.Background(orbPal.CardTint).Border(1.5, orbPal.Mid.Alpha(0.50))
-						}
-						mobile.Ink(card)
-
-						card.OnClick(func() {
-							mygo.Haptics.Selection()
-							a.SelectNode(n.ID)
-							if phone {
-								a.DetailSheetOpen = true
-							}
-						}).Children(func() {
-							ui.Column(c).FillWidth().Gap(8).Children(func() {
-								ui.Row(c).FillWidth().Gap(8.5).AlignItems(ui.Start).Children(func() {
-									ui.Box(c).Padding(2.5, 0, 0, 0).Shrink(0).Children(func() {
-										ui.Icon(c, SVGForIconKey(domain.ResolveIdeaIconKey(n))).
-											Size(18, 18).TextColor(orbPal.BadgeText)
-									})
-									ui.Text(c, n.Title).FontSize(FontCardTitle).Bold().LineHeight(1.34).
-										TextColor(pal.Ink).Grow(1).MinWidth(0).MaxLines(2)
-								})
-
-								ui.Text(c, n.ConversationalSummary).
-									FontSize(FontBody).LineHeight(1.54).TextColor(pal.InkSecondary).MaxLines(2)
-
-								ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Padding(2, 0, 0, 0).Children(func() {
-									ui.Row(c).Gap(6).AlignItems(ui.Center).Grow(1).MinWidth(0).Wrap().Children(func() {
-										shown := 0
-										for _, rawTag := range n.Tags {
-											tg := cleanTagLabel(rawTag)
-											if tg == "" {
-												continue
-											}
-											ui.Box(c).Padding(2.5, 8).Radius(RadiusTag).
-												Background(orbPal.BadgeBg.Alpha(0.82)).
-												Children(func() {
-													ui.Text(c, tg).FontSize(FontCaption).FontWeight(500).
-														TextColor(orbPal.BadgeText).SingleLine()
-												})
-											shown++
-											if shown >= 3 {
-												break
-											}
-										}
-									})
-
-									ui.Text(c, formatChineseShortDate(n.UpdatedAt)).FontSize(FontCaption).FontFeatures("tnum").
-										TextColor(pal.InkMuted).SingleLine().Shrink(0)
-								})
-							})
-						})
+						a.renderIdeaCard(c, pal, node, phone)
 					}
 				})
 			})
 
-		// Soft bottom canvas fade so cards gently recede above the bottom bar and view-switcher orb
 		ui.Box(c).Absolute().Left(0).Right(0).Bottom(0).Height(42).PassThrough().
 			LinearGradient(ui.LinearGradient{
 				From:  pal.Canvas.Alpha(0.0),
@@ -498,28 +375,99 @@ func (a *App) renderArchiveCards(c *ui.Context, pal SurfacePalette, phone bool) 
 	})
 }
 
+// renderIdeaCard shows an idea the way the user will remember it: its title,
+// then their own words, then what kind of note it was and when.
+func (a *App) renderIdeaCard(c *ui.Context, pal SurfacePalette, n domain.IdeaNode, phone bool) {
+	orbPal := ColorsForTheme(n.Theme)
+	isSel := !phone && n.ID == a.SelectedID
+	ev, hasEv := a.LatestEvidence[n.ID]
+
+	quote := strings.TrimSpace(ev.RawText)
+	if quote == "" {
+		quote = strings.TrimSpace(n.ConversationalSummary)
+	}
+
+	card := StyleSurfaceCard(
+		ui.ButtonBase(c).Key("arch_card_"+n.ID).FillWidth().Padding(16, 18),
+		pal,
+	).Cursor(ui.CursorPointer).Label(n.Title)
+	if isSel {
+		card.Background(orbPal.CardTint).Border(1.5, orbPal.Mid.Alpha(0.45))
+	}
+	mobile.Ink(card)
+	card.OnClick(func() {
+		mygo.Haptics.Selection()
+		a.SelectNode(n.ID)
+		if phone {
+			a.DetailSheetOpen = true
+		}
+	}).Children(func() {
+		ui.Column(c).FillWidth().Gap(9).Children(func() {
+			ui.Row(c).FillWidth().Gap(9).AlignItems(ui.Start).Children(func() {
+				ui.Box(c).Padding(3, 0, 0, 0).Shrink(0).Children(func() {
+					ui.Icon(c, SVGForIconKey(domain.ResolveIdeaIconKey(n))).Size(17, 17).TextColor(orbPal.Mid)
+				})
+				ui.Text(c, n.Title).FontSize(FontCardTitle).Bold().LineHeight(1.36).
+					TextColor(pal.Ink).Grow(1).MinWidth(0).MaxLines(2)
+			})
+
+			if quote != "" {
+				ui.Text(c, quote).FontSize(FontBody).LineHeight(1.6).
+					TextColor(pal.InkSecondary).MaxLines(2)
+			}
+
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Padding(2, 0, 0, 0).Children(func() {
+				if hasEv {
+					ic, label := detailModalityMeta(ev.Modality)
+					ui.Icon(c, ic).Size(12, 12).TextColor(pal.InkMuted).Shrink(0)
+					if ev.DurationMs > 0 {
+						label = fmt.Sprintf("%s %s", label, formatClipDuration(ev.DurationMs))
+					}
+					ui.Text(c, label).FontSize(FontCaption).TextColor(pal.InkMuted).SingleLine().Shrink(0)
+				}
+				if a.ActiveTopic == "" {
+					ui.Text(c, "·").FontSize(FontCaption).TextColor(pal.InkMuted).Shrink(0)
+					ui.Text(c, domain.ResolveIdeaFolder(n)).FontSize(FontCaption).TextColor(pal.InkMuted).
+						SingleLine().Shrink(1).MinWidth(0)
+				}
+				if cnt := a.EvCounts[n.ID]; cnt > 1 {
+					ui.Text(c, "·").FontSize(FontCaption).TextColor(pal.InkMuted).Shrink(0)
+					ui.Textf(c, "%d 段原话", cnt).FontSize(FontCaption).TextColor(pal.InkMuted).SingleLine().Shrink(0)
+				}
+				ui.Spacer(c).Grow(1)
+				ui.Text(c, formatChineseShortDate(n.UpdatedAt)).FontSize(FontCaption).FontFeatures("tnum").
+					TextColor(pal.InkMuted).SingleLine().Shrink(0)
+			})
+		})
+	})
+}
+
 func (a *App) filteredArchiveNodes() []domain.IdeaNode {
 	q := strings.ToLower(strings.TrimSpace(a.SearchQuery))
 	activeTag := cleanTagLabel(a.ActiveTag)
-	if activeTag == "" && q == "" {
+	topic := strings.TrimSpace(a.ActiveTopic)
+	if activeTag == "" && q == "" && topic == "" {
 		return a.Nodes
+	}
+	// An idea belongs to a topic when it is filed there, or when a slice of
+	// one of its long captures was split into that topic.
+	inTopic := map[string]bool{}
+	if topic != "" {
+		for _, m := range a.topicMoments(topic) {
+			inTopic[m.NodeID] = true
+		}
 	}
 	var out []domain.IdeaNode
 	for _, n := range a.Nodes {
-		if activeTag != "" {
-			hasTag := false
-			for _, t := range n.Tags {
-				if cleanTagLabel(t) == activeTag {
-					hasTag = true
-					break
-				}
-			}
-			if !hasTag {
-				continue
-			}
+		if topic != "" && !inTopic[n.ID] && !domain.SameAxisName(domain.ResolveIdeaFolder(n), topic) {
+			continue
+		}
+		if activeTag != "" && !nodeHasTag(n, activeTag) {
+			continue
 		}
 		if q != "" {
-			hay := strings.ToLower(n.Title + " " + n.Folder + " " + n.Visual.Caption + " " + n.ConversationalSummary + " " + strings.Join(n.Tags, " "))
+			hay := strings.ToLower(n.Title + " " + domain.ResolveIdeaFolder(n) + " " + n.Visual.Caption + " " +
+				n.ConversationalSummary + " " + a.LatestEvidence[n.ID].RawText + " " + strings.Join(n.Tags, " "))
 			if !strings.Contains(hay, q) {
 				continue
 			}
@@ -531,10 +479,7 @@ func (a *App) filteredArchiveNodes() []domain.IdeaNode {
 
 func mindOrbSurface(pal SurfacePalette, theme domain.OrbTheme) (tintBg, badgeBg, badgeText ui.Color) {
 	orbPal := ColorsForTheme(theme)
-	tintBg = orbPal.CardTint
-	badgeBg = orbPal.BadgeBg
-	badgeText = orbPal.BadgeText
-	return tintBg, badgeBg, badgeText
+	return orbPal.CardTint, orbPal.BadgeBg, orbPal.BadgeText
 }
 
 func formatChineseShortDate(t time.Time) string {
@@ -542,4 +487,9 @@ func formatChineseShortDate(t time.Time) string {
 		return "刚刚"
 	}
 	return fmt.Sprintf("%d月%d日", t.Month(), t.Day())
+}
+
+func formatClipDuration(ms int) string {
+	sec := (ms + 500) / 1000
+	return fmt.Sprintf("%d:%02d", sec/60, sec%60)
 }

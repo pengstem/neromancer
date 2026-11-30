@@ -12,23 +12,6 @@ import (
 	"github.com/pengstem/neromancer/internal/service"
 )
 
-const workbenchDialHover = -3
-
-func hitSideDial(localX, localY float32, slots int) bool {
-	if slots < 1 {
-		return false
-	}
-	cx := -(orbDialGap + orbDialItemSize*0.5 + float32(slots-1)*(orbDialItemSize+orbDialGap))
-	cy := orbDialMainSize * 0.5
-	dx := localX - cx
-	dy := localY - cy
-	return dx*dx+dy*dy <= 30*30
-}
-
-func hitWorkbenchDial(localX, localY float32) bool {
-	return hitSideDial(localX, localY, 2)
-}
-
 func (a *App) openWorkbench() {
 	a.closeOrbDials()
 	a.closeTimeline()
@@ -569,49 +552,4 @@ func itoaSmall(n int) string {
 		digits[i] = '-'
 	}
 	return string(digits[i:])
-}
-
-func (a *App) renderWorkbenchDialButton(c *ui.Context, rightPad, bottomPad float32) {
-	target := float32(0)
-	if a.CaptureDialOpen {
-		target = 1
-	}
-	btn := ui.ButtonBase(c).Key("dash_dial_workbench").Bind(&a.WorkbenchDialHandle)
-	prog := btn.AnimateTo("workbench_out", target, ui.Animation{
-		Spring: ui.SpringOptions{Duration: 370 * time.Millisecond, Bounce: 0.14},
-	})
-	alpha := clamp01f(prog * 1.35)
-	startRight := rightPad + orbDialMainSize
-	openRight := startRight + orbDialGap + orbDialItemSize + orbDialGap
-	right := startRight + (openRight-startRight)*prog
-	bottom := bottomPad + (orbDialMainSize-orbDialItemSize)*0.5
-
-	hovered := a.CaptureDialOpen && a.OrbDial.HoverIdx == workbenchDialHover
-	bg := orbMonoWhite
-	fg := orbMonoBlack
-	border := orbMonoBorderLight
-	if hovered || btn.Pressed() {
-		bg = orbMonoBlack
-		fg = orbMonoWhite
-		border = orbMonoBlack
-	}
-	btn.Absolute().Right(right).Bottom(bottom).
-		Size(orbDialItemSize, orbDialItemSize).Radius(orbDialItemSize*0.5).Center().
-		Background(bg).Border(1, border).TextColor(fg).
-		Opacity(alpha).
-		Shadow(0, 5, 14, 0, ui.RGBA(0, 0, 0, 0.1*alpha)).
-		FocusRing(false).
-		Cursor(ui.CursorPointer).
-		Label("工作台")
-	if !a.CaptureDialOpen || alpha <= 0.2 {
-		btn.PassThrough()
-	} else {
-		btn.OnClick(func() {
-			mygo.Haptics.Selection()
-			a.openWorkbench()
-		})
-	}
-	btn.Children(func() {
-		ui.Icon(c, IconBench).Size(20, 20).TextColor(fg)
-	})
 }

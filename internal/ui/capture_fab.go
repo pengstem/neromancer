@@ -70,22 +70,22 @@ func lerpColor(a, b ui.Color, t float32) ui.Color {
 }
 
 func oppositeArchiveMode(m ArchiveViewMode) ArchiveViewMode {
-	if m == ArchiveGraph {
+	if m == ArchiveTimeline {
 		return ArchiveCards
 	}
-	return ArchiveGraph
+	return ArchiveTimeline
 }
 
 func archiveOptionSpec(altMode ArchiveViewMode, a *App) orbDialOption {
-	if altMode == ArchiveGraph {
+	if altMode == ArchiveTimeline {
 		return orbDialOption{
 			key:     "arch_orb_alt",
 			animKey: "arch_float_0",
-			label:   "脉络",
-			icon:    IconConstellation,
+			label:   "时间线",
+			icon:    IconTimeline,
 			bindIdx: -1,
 			onSelect: func() {
-				a.ArchiveMode = ArchiveGraph
+				a.ArchiveMode = ArchiveTimeline
 			},
 		}
 	}
@@ -99,58 +99,6 @@ func archiveOptionSpec(altMode ArchiveViewMode, a *App) orbDialOption {
 			a.ArchiveMode = ArchiveCards
 		},
 	}
-}
-
-const timelineDialHover = -2
-
-func hitTimelineDial(localX, localY float32) bool {
-	return hitSideDial(localX, localY, 1)
-}
-
-func (a *App) renderTimelineDialButton(c *ui.Context, rightPad, bottomPad float32) {
-	target := float32(0)
-	if a.CaptureDialOpen {
-		target = 1
-	}
-	btn := ui.ButtonBase(c).Key("dash_dial_timeline").Bind(&a.TimelineDialHandle)
-	prog := btn.AnimateTo("timeline_out", target, ui.Animation{
-		Spring: ui.SpringOptions{Duration: 370 * time.Millisecond, Bounce: 0.14},
-	})
-	alpha := clamp01f(prog * 1.35)
-	// Rest just clear of the seal, then sit one small gap left of the plus.
-	startRight := rightPad + orbDialMainSize
-	openRight := startRight + orbDialGap
-	right := startRight + (openRight-startRight)*prog
-	bottom := bottomPad + (orbDialMainSize-orbDialItemSize)*0.5
-
-	hovered := a.CaptureDialOpen && a.OrbDial.HoverIdx == timelineDialHover
-	bg := orbMonoWhite
-	fg := orbMonoBlack
-	border := orbMonoBorderLight
-	if hovered || btn.Pressed() {
-		bg = orbMonoBlack
-		fg = orbMonoWhite
-		border = orbMonoBlack
-	}
-	btn.Absolute().Right(right).Bottom(bottom).
-		Size(orbDialItemSize, orbDialItemSize).Radius(orbDialItemSize*0.5).Center().
-		Background(bg).Border(1, border).TextColor(fg).
-		Opacity(alpha).
-		Shadow(0, 5, 14, 0, ui.RGBA(0, 0, 0, 0.1*alpha)).
-		FocusRing(false).
-		Cursor(ui.CursorPointer).
-		Label("时间线")
-	if !a.CaptureDialOpen || alpha <= 0.2 {
-		btn.PassThrough()
-	} else {
-		btn.OnClick(func() {
-			mygo.Haptics.Selection()
-			a.openTimeline()
-		})
-	}
-	btn.Children(func() {
-		ui.Icon(c, IconTimeline).Size(20, 20).TextColor(fg)
-	})
 }
 
 func hitOrbDialOption(localX, localY float32, count int) int {
@@ -571,7 +519,7 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 		plusAngle := sealBtn.Spring("dial_rot", rotTarget, ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.12})
 
 		graphMixTarget := float32(0)
-		if a.ArchiveMode == ArchiveGraph {
+		if a.ArchiveMode == ArchiveTimeline {
 			graphMixTarget = 1
 		}
 		graphMix := sealBtn.Spring("arch_mode_mix", graphMixTarget, ui.SpringOptions{Duration: 300 * time.Millisecond, Bounce: 0.12})
@@ -580,8 +528,8 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 		if dialOpen {
 			sealLabel = "收起"
 		} else if inArchive {
-			if a.ArchiveMode == ArchiveGraph {
-				sealLabel = "切换视窗（当前脉络）"
+			if a.ArchiveMode == ArchiveTimeline {
+				sealLabel = "切换视窗（当前时间线）"
 			} else {
 				sealLabel = "切换视窗（当前卡片）"
 			}
@@ -644,12 +592,7 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 					}
 					held := !d.DownAt.IsZero() && now.Sub(d.DownAt) >= orbDialHoldThreshold
 					hit := hitOrbDialOption(ev.X, ev.Y, len(activeOptions))
-					if !inArchive && hitWorkbenchDial(ev.X, ev.Y) {
-						hit = workbenchDialHover
-					} else if !inArchive && hitTimelineDial(ev.X, ev.Y) {
-						hit = timelineDialHover
-					}
-					if !d.Scrubbing && (moved >= 6 || held || hit >= 0 || hit == timelineDialHover || hit == workbenchDialHover) {
+					if !d.Scrubbing && (moved >= 6 || held || hit >= 0) {
 						d.Scrubbing = true
 						if !dialOpen {
 							mygo.Haptics.Medium()
@@ -663,7 +606,7 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 						}
 						if hit != d.HoverIdx {
 							d.HoverIdx = hit
-							if hit >= 0 || hit == timelineDialHover || hit == workbenchDialHover {
+							if hit >= 0 {
 								mygo.Haptics.Selection()
 							}
 						}
@@ -680,11 +623,6 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 					hoverIdx := d.HoverIdx
 					if dialOpen && hoverIdx < 0 && wasScrubbing {
 						hoverIdx = hitOrbDialOption(ev.X, ev.Y, len(activeOptions))
-						if !inArchive && hitWorkbenchDial(ev.X, ev.Y) {
-							hoverIdx = workbenchDialHover
-						} else if !inArchive && hitTimelineDial(ev.X, ev.Y) {
-							hoverIdx = timelineDialHover
-						}
 					}
 					d.Pressing = false
 					d.Scrubbing = false
@@ -695,16 +633,6 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 						if !wasOpen {
 							setDialOpen(false)
 						}
-						return true
-					}
-					if dialOpen && hoverIdx == workbenchDialHover {
-						mygo.Haptics.Selection()
-						a.openWorkbench()
-						return true
-					}
-					if dialOpen && hoverIdx == timelineDialHover {
-						mygo.Haptics.Selection()
-						a.openTimeline()
 						return true
 					}
 					if dialOpen && hoverIdx >= 0 && hoverIdx < len(activeOptions) {
@@ -766,7 +694,7 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 					if graphAlpha > 0.01 {
 						s := 0.72 + 0.28*graphAlpha
 						ui.Box(c).Absolute().Fill().Center().Opacity(graphAlpha).Scale(s, s).PassThrough().Children(func() {
-							ui.Icon(c, IconConstellation).Size(20, 20).TextColor(sealFg).Rotate(22 * (1.0 - graphMix))
+							ui.Icon(c, IconTimeline).Size(20, 20).TextColor(sealFg).Rotate(22 * (1.0 - graphMix))
 						})
 					}
 				})
@@ -774,8 +702,4 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 		})
 	})
 
-	if !inArchive {
-		a.renderTimelineDialButton(c, rightPad, bottomPad)
-		a.renderWorkbenchDialButton(c, rightPad, bottomPad)
-	}
 }

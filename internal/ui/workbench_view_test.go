@@ -8,21 +8,6 @@ import (
 	"github.com/pengstem/neromancer/internal/store"
 )
 
-func TestWorkbenchDialSitsLeftOfTheTimeline(t *testing.T) {
-	if !hitSideDial(-36, 27, 1) {
-		t.Fatal("timeline circle")
-	}
-	if hitSideDial(-36, 27, 2) {
-		t.Fatal("workbench circle should not cover the timeline circle")
-	}
-	if !hitSideDial(-96, 27, 2) {
-		t.Fatal("workbench circle")
-	}
-	if hitSideDial(27, 27, 1) || hitSideDial(27, 27, 2) {
-		t.Fatal("neither circle should cover the plus")
-	}
-}
-
 func TestWorkbenchReviseShowsADifferentVase(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {

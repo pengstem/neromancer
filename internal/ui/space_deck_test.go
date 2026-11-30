@@ -338,17 +338,17 @@ func TestSpaceDeckBottomRightOrbZeroShiftAcrossSpaces(t *testing.T) {
 				}
 			}
 
-			// Switch to ArchiveGraph mode and re-check FAB coordinates.
+			// Switch to ArchiveTimeline mode and re-check FAB coordinates.
 			if err := tt.Click("切换视窗（当前卡片）"); err != nil {
 				t.Fatalf("open Archive dial: %v", err)
 			}
 			settleAudit(tt)
-			if err := tt.Click("脉络"); err != nil {
-				t.Fatalf("switch to ArchiveGraph: %v", err)
+			if err := tt.Click("时间线"); err != nil {
+				t.Fatalf("switch to ArchiveTimeline: %v", err)
 			}
 			settleAudit(tt)
 
-			archGraphR, ok := tt.Find("切换视窗（当前脉络）")
+			archGraphR, ok := tt.Find("切换视窗（当前时间线）")
 			if !ok {
 				t.Fatalf("missing Archive Graph FAB")
 			}

@@ -190,14 +190,39 @@ func (s *TimelineService) LatestPortrait() string {
 	return strings.TrimSpace(v)
 }
 
+// snapshot returns every topic as an axis and every moment on it as a card,
+// so chat and portrait read the user's whole notebook: whole captures as well
+// as the slices of long ones, each exactly once.
 func (s *TimelineService) snapshot() ([]domain.TimelineAxis, []domain.TimelineCard, error) {
-	axes, err := s.store.ListAxes()
+	moments, err := NewOrganizeService(s.store).TopicMoments("")
 	if err != nil {
 		return nil, nil, err
 	}
-	cards, err := s.store.ListCards()
-	if err != nil {
-		return nil, nil, err
+	axisByKey := map[string]domain.TimelineAxis{}
+	var axes []domain.TimelineAxis
+	cards := make([]domain.TimelineCard, 0, len(moments))
+	for i, m := range moments {
+		if strings.TrimSpace(m.Body) == "" {
+			continue
+		}
+		key := topicKey(m.Topic)
+		axis, ok := axisByKey[key]
+		if !ok {
+			axis = domain.TimelineAxis{ID: "topic_" + key, Name: m.Topic, CreatedAt: m.CapturedAt, UpdatedAt: m.CapturedAt}
+			axisByKey[key] = axis
+			axes = append(axes, axis)
+		}
+		cards = append(cards, domain.TimelineCard{
+			ID:         m.ID,
+			AxisID:     axis.ID,
+			EvidenceID: m.EvidenceID,
+			Title:      m.Title,
+			EventName:  m.Topic,
+			Place:      m.Place,
+			Body:       m.Body,
+			CapturedAt: m.CapturedAt,
+			Seq:        len(moments) - i,
+		})
 	}
 	return axes, cards, nil
 }
