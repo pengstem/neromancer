@@ -42,9 +42,6 @@ func TestTimelineCardOpensTheSamePostAtThatMoment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !app.CaptureSplit {
-		t.Fatal("expected split to default on")
-	}
 	app.openTimeline()
 	tt := newFastTester(app.RootView, 412, 892)
 	settleAudit(tt)

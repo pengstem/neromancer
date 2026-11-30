@@ -124,7 +124,6 @@ type App struct {
 	CaptureSceneMood   string
 	CaptureSceneMusic  string
 	CaptureShowScene   bool
-	CaptureSplit       bool
 	CaptureRecallHits  []domain.RecallMatch
 	AppendEvidenceText string
 
@@ -205,7 +204,6 @@ func NewApp(deps Deps) (*App, error) {
 		ActiveSpace:        SpaceDashboard,
 		ArchiveMode:        ArchiveCards,
 		CaptureModalityIdx: 1,
-		CaptureSplit:       true,
 		NodeByID:           make(map[string]domain.IdeaNode),
 		EvCounts:           make(map[string]int),
 		Children:           make(map[string][]string),

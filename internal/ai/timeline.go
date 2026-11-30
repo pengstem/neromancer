@@ -11,7 +11,9 @@ import (
 
 const splitTimelineSystemPrompt = `你在帮用户把一段刚记下的话按话题切开。切开的是文字，不是录音文件。
 每一段必须是原文里连续的原句，一个字都不要改，不要润色，不要省略，也不要调换顺序。拼回去要能盖住全文，段与段之间只允许原文里本来就有的空白。
-每段再给一个事件名，用来决定它进哪一根时间线。事件名短、具体、像这件事本身，不要写成公文。
+每段再给一个事件名，它就是这段归进的主题。事件名短、具体、像这件事本身，不要写成公文。
+如果给了【已有主题】，这段讲的事和其中某个主题是同一件事，就原样用那个名字；只有确实是新的事才起新名字。
+整段只讲一件事时，只返回一段。
 再给一句口语标题，只为了让卡片不那么乏味。这句标题不要从原文里挑，也不要复述原文。
 必须输出 json，例如：
 {"segments":[{"text":"今天把音阶弹顺了。","event_name":"学钢琴","title":"家人们谁懂啊这手终于顺了"}]}`
@@ -38,11 +40,19 @@ type TimelineSegment struct {
 }
 
 // SplitTimeline asks for topic slices and keeps only a split that still tiles the original text.
-func (c *Client) SplitTimeline(ctx context.Context, transcript string, chunks []domain.TranscriptChunk) ([]TimelineSegment, error) {
+//
+// known lists the topics the user already has. When a segment is about one of
+// them the model reuses that exact name, so the same thing never ends up
+// under two near-identical topics.
+func (c *Client) SplitTimeline(ctx context.Context, transcript string, chunks []domain.TranscriptChunk, known ...string) ([]TimelineSegment, error) {
 	if strings.TrimSpace(transcript) == "" {
 		return nil, fmt.Errorf("这段还没有文字，切不开")
 	}
-	raw, err := c.chatJSON(ctx, splitTimelineSystemPrompt, "【全文】\n"+transcript)
+	user := "【全文】\n" + transcript
+	if names := compactKnownTopics(known); len(names) > 0 {
+		user = "【已有主题】" + strings.Join(names, "、") + "\n" + user
+	}
+	raw, err := c.chatJSON(ctx, splitTimelineSystemPrompt, user)
 	if err != nil {
 		return nil, err
 	}
@@ -177,4 +187,21 @@ func portraitUsesEverySpan(spans []domain.PortraitSpan, used []string) error {
 		return fmt.Errorf("这次画像漏了一条线，没有写上")
 	}
 	return nil
+}
+
+func compactKnownTopics(known []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, name := range known {
+		name = strings.TrimSpace(name)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+		if len(out) >= 40 {
+			break
+		}
+	}
+	return out
 }

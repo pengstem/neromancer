@@ -22,9 +22,10 @@ func NewTimelineService(st *store.Store, aiClient *ai.Client) *TimelineService {
 	return &TimelineService{store: st, ai: aiClient}
 }
 
-// Place splits one saved capture onto timeline cards.
-// The caller decides whether this capture should be split. Declining means not calling Place.
-func (s *TimelineService) Place(ctx context.Context, ev domain.RawEvidence) ([]domain.TimelineCard, error) {
+// Place splits one saved capture onto timeline cards, one card per topic it
+// talks about. known lists existing topic names so the model reuses them.
+// The caller decides whether this capture is long enough to be worth splitting.
+func (s *TimelineService) Place(ctx context.Context, ev domain.RawEvidence, known ...string) ([]domain.TimelineCard, error) {
 	if s == nil || s.store == nil {
 		return nil, fmt.Errorf("时间线还没准备好")
 	}
@@ -35,7 +36,7 @@ func (s *TimelineService) Place(ctx context.Context, ev domain.RawEvidence) ([]d
 	if err != nil {
 		return nil, err
 	}
-	segments, err := s.ai.SplitTimeline(ctx, transcript, chunks)
+	segments, err := s.ai.SplitTimeline(ctx, transcript, chunks, known...)
 	if err != nil {
 		return nil, err
 	}

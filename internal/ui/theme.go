@@ -283,7 +283,7 @@ func RenderSheetHeader(c *ui.Context, pal SurfacePalette, p SheetHeaderProps) {
 // RenderSearchBar builds the unified search field shared between Cards and Graph archive views.
 func RenderSearchBar(c *ui.Context, pal SurfacePalette, keyPrefix, placeholder, label string, query *string) {
 	q := strings.TrimSpace(*query)
-	ui.Row(c).Key(keyPrefix + "_bar").FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).
+	ui.Row(c).Key(keyPrefix+"_bar").FillWidth().Padding(8, 12).Gap(8).AlignItems(ui.Center).
 		Radius(RadiusControl).
 		Background(pal.Card).
 		Border(1, pal.Border.Alpha(0.75)).
