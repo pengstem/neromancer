@@ -369,9 +369,9 @@ func detailModalityMeta(modality string) (*ui.SVG, string) {
 	case "image":
 		return IconImage, "图片"
 	case "sketch":
-		return IconQuill, "涂鸦"
+		return IconSpark, "涂鸦"
 	default:
-		return IconArchive, "文字"
+		return IconQuill, "文字"
 	}
 }
 

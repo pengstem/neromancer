@@ -253,6 +253,20 @@ func (a *App) renderFloatingOrbCircle(
 		Children(func() {
 			ui.Icon(c, item.icon).Size(20, 20).TextColor(fg)
 		})
+
+	// A word beside each bubble, so nobody has to guess what an icon means.
+	// It is decoration for sighted users; the bubble already carries the label.
+	const capH = float32(30)
+	ui.Text(c, item.label).Key(item.key+"_caption").
+		Absolute().Right(orbDialMainSize-insetX+10).Bottom(floatBottom+(orbDialItemSize-capH)*0.5).
+		Width(76).Height(capH).Padding(6, 0).Radius(RadiusPill).TextAlign(ui.Center).
+		Background(bg).Border(1, borderCol).
+		Shadow(0, 4, 12, 0, ui.RGBA(52, 40, 22, 0.10*alpha)).
+		FontSize(FontMeta+1).FontWeight(600).TextColor(fg).SingleLine().
+		Translate(magX, magY).
+		Opacity(alpha).
+		AccessHidden(true).
+		PassThrough()
 }
 
 func captureFabAnchorPads(phone bool, bottomSafe float32) (rightPad, bottomPad float32) {
@@ -323,7 +337,7 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 		{
 			key:     "dash_dial_image",
 			animKey: "dash_float_2",
-			label:   "图文",
+			label:   "拍一张",
 			icon:    IconImage,
 			bindIdx: 0,
 			onSelect: func() {
@@ -333,7 +347,7 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 		{
 			key:     "dash_dial_text",
 			animKey: "dash_float_1",
-			label:   "文字",
+			label:   "写一句",
 			icon:    IconQuill,
 			bindIdx: 1,
 			onSelect: func() {
@@ -343,7 +357,7 @@ func (a *App) renderFloatingOrbDial(c *ui.Context, pal SurfacePalette, archivePr
 		{
 			key:     "dash_dial_voice",
 			animKey: "dash_float_0",
-			label:   "语音",
+			label:   "说一句",
 			icon:    IconMic,
 			bindIdx: 2,
 			onSelect: func() {

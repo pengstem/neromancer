@@ -34,7 +34,7 @@ func TestCaptureRemovesAutoOrgToggleAndRunsAIDefault(t *testing.T) {
 	settleAudit(tt)
 
 	// Verify none of the 3 capture modes render an "AI 自动整理" button or switch.
-	for _, mod := range []string{"语音", "文字", "图文"} {
+	for _, mod := range []string{"说一句", "写一句", "拍一张"} {
 		if err := tt.Click("记一笔"); err != nil {
 			t.Fatalf("open dial for %s: %v", mod, err)
 		}
@@ -62,7 +62,7 @@ func TestCaptureRemovesAutoOrgToggleAndRunsAIDefault(t *testing.T) {
 		t.Fatalf("open dial: %v", err)
 	}
 	settleAudit(tt)
-	if err := tt.Click("文字"); err != nil {
+	if err := tt.Click("写一句"); err != nil {
 		t.Fatalf("enter text capture: %v", err)
 	}
 	settleAudit(tt)
@@ -112,19 +112,19 @@ func TestCaptureThreeModesEnterDedicatedFormatsWithoutSwitcher(t *testing.T) {
 		forbidTexts []string
 	}{
 		{
-			dialLabel:   "语音",
+			dialLabel:   "说一句",
 			wantTitle:   "语音记录",
 			wantUnique:  "点一下开始说话",
 			forbidTexts: []string{"文字记录", "图文记录", "拍下眼前的画面，或从相册选一张图", "记录方式", "文字", "图文", "图片"},
 		},
 		{
-			dialLabel:   "文字",
+			dialLabel:   "写一句",
 			wantTitle:   "文字记录",
 			wantUnique:  "",
 			forbidTexts: []string{"语音记录", "图文记录", "点一下开始说话", "导入录音", "拍照", "相册选图", "记录方式", "语音", "图文", "图片"},
 		},
 		{
-			dialLabel:   "图文",
+			dialLabel:   "拍一张",
 			wantTitle:   "图文记录",
 			wantUnique:  "拍下眼前的画面，或从相册选一张图",
 			forbidTexts: []string{"语音记录", "文字记录", "点一下开始说话", "导入录音", "记录方式", "语音", "文字"},
@@ -187,7 +187,7 @@ func TestCaptureSmoothLocalToFullscreenAndShrinkIntoTopMindPalace(t *testing.T) 
 		tt.Frame()
 	}
 
-	txtOrbRect, ok := tt.Find("文字")
+	txtOrbRect, ok := tt.Find("写一句")
 	if !ok {
 		t.Fatalf("missing 文字 dial button")
 	}
@@ -196,7 +196,7 @@ func TestCaptureSmoothLocalToFullscreenAndShrinkIntoTopMindPalace(t *testing.T) 
 	}
 
 	// 2. Click "文字": verify smooth Local -> Fullscreen opening animation
-	if err := tt.Click("文字"); err != nil {
+	if err := tt.Click("写一句"); err != nil {
 		t.Fatalf("click 文字 dial button: %v", err)
 	}
 	tt.Advance(45 * time.Millisecond)

@@ -529,10 +529,9 @@ func (a *App) renderDedicatedCaptureWorkspace(
 				// Top Full-Screen Dedicated Modality Header (no modality switcher tabs!)
 				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
 					ui.Box(c).Size(34, 34).Radius(11).Center().Shrink(0).
-						Background(modeColors.BadgeBg).
-						Border(1, modeColors.Mid.Alpha(0.22)).
+						Background(pal.SoftPanel).
 						Children(func() {
-							ui.Icon(c, spec.icon).Size(17, 17).TextColor(modeColors.BadgeText)
+							ui.Icon(c, spec.icon).Size(17, 17).TextColor(pal.Ink)
 						})
 
 					ui.Text(c, spec.title).FontSize(FontTitle).Bold().TextColor(pal.Ink).Grow(1).MinWidth(0).SingleLine()
@@ -543,8 +542,6 @@ func (a *App) renderDedicatedCaptureWorkspace(
 						a.dismissCaptureModal()
 					}
 				})
-
-				ui.Box(c).FillWidth().Height(1).Background(pal.Border.Alpha(0.75))
 
 				// Dedicated Center Workspace per Entry Modality
 				ui.Scroll(c).Key("capture_editor_scroll").Grow(1).FillWidth().MinHeight(0).Children(func() {
@@ -600,9 +597,22 @@ func ternaryFloat(cond bool, a, b float32) float32 {
 	return b
 }
 
+// captureWorkspaceHeight is the room left for the editor between the header
+// and the 记下来 button, so each capture page fills the screen instead of
+// leaving its lower half empty.
+func captureWorkspaceHeight(c *ui.Context) float32 {
+	_, winH := c.Size()
+	top, _, bottom, _ := c.SafeArea()
+	if winH <= 0 {
+		winH = 892
+	}
+	return max(float32(280), winH-top-bottom-210)
+}
+
 func (a *App) renderTextDedicatedEditor(c *ui.Context, pal SurfacePalette, interactive bool) {
+	cardH := captureWorkspaceHeight(c)
 	StyleSurfaceCard(
-		ui.Column(c).FillWidth().Padding(16, 18).MinHeight(340),
+		ui.Column(c).FillWidth().Padding(18, 20).Height(cardH),
 		pal,
 	).Children(func() {
 		if !interactive {
@@ -610,17 +620,17 @@ func (a *App) renderTextDedicatedEditor(c *ui.Context, pal SurfacePalette, inter
 			if snap == "" {
 				snap = a.CaptureText
 			}
-			ui.Text(c, snap).FontSize(FontCardTitle).LineHeight(1.55).TextColor(pal.Ink)
+			ui.Text(c, snap).FontSize(FontCardTitle+1).LineHeight(1.7).TextColor(pal.Ink)
 			return
 		}
 
 		ta := ui.TextAreaBase(c, &a.CaptureText).
-			Placeholder("想到什么直接记下来…").
+			Placeholder("想到什么，直接写下来。不用想标题，也不用分类。").
 			PlaceholderColor(pal.InkMuted).
 			TextColor(pal.Ink).
-			FontSize(FontCardTitle).
+			FontSize(FontCardTitle + 1).
 			Label("灵感内容").
-			Height(310).FillWidth()
+			Grow(1).FillWidth()
 		if a.CaptureAnim.Phase == CaptureAnimOpen {
 			ta.AutoFocus()
 		}
@@ -639,7 +649,7 @@ func (a *App) renderVoiceDedicatedEditor(c *ui.Context, pal SurfacePalette, inte
 	energy := float32(0.32)
 	btnLabel := "开始录音"
 	caption := "点一下开始说话"
-	pulseColor := ColorVermilion.Alpha(0.55)
+	pulseColor := pal.Ink.Alpha(0.16)
 	btnBg := pal.Ink
 	centerIcon := IconMic
 	if recording {
@@ -650,16 +660,20 @@ func (a *App) renderVoiceDedicatedEditor(c *ui.Context, pal SurfacePalette, inte
 		btnBg = ColorVermilion
 		centerIcon = IconStop
 	} else if a.CaptureAudioPath != "" {
-		caption = "录音已就绪，点下方「记下来」自动转成文字"
+		caption = "录好了，点「记下来」会自动转成文字"
 	}
 
 	StyleSurfaceCard(
-		ui.Column(c).FillWidth().Padding(22, 16).Gap(12).Center(),
+		ui.Column(c).FillWidth().Padding(22, 16).Gap(14).Center().Height(max(float32(300), captureWorkspaceHeight(c)-150)),
 		pal,
 	).Children(func() {
 		ui.Box(c).Size(176, 160).Center().
 			Draw(func(p *ui.Painter, r ui.Rect) {
-				DrawVoicePulse(p, r, phase, energy, pulseColor)
+				// The ripple only appears while listening; at rest the button
+				// sits plainly on the paper.
+				if recording {
+					DrawVoicePulse(p, r, phase, energy, pulseColor)
+				}
 			}).
 			Children(func() {
 				micBtn := ui.ButtonBase(c).Key("voice_centerpiece_btn").Size(90, 90).Radius(45).
@@ -676,7 +690,7 @@ func (a *App) renderVoiceDedicatedEditor(c *ui.Context, pal SurfacePalette, inte
 				}
 			})
 
-		ui.Text(c, caption).FontSize(FontBody).Bold().TextColor(pal.InkSecondary)
+		ui.Text(c, caption).FontSize(FontBody + 1).FontWeight(600).TextColor(pal.Ink)
 
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Center().Wrap().Children(func() {
 			if PillAction(c, "pick_audio_btn", IconArchive, "导入录音", false).Clicked() && interactive {
@@ -707,7 +721,7 @@ func (a *App) renderVoiceDedicatedEditor(c *ui.Context, pal SurfacePalette, inte
 			return
 		}
 		ta := ui.TextAreaBase(c, &a.CaptureText).
-			Placeholder("顺手补一句备注（可选）…").
+			Placeholder("想补一句也行，不补也行").
 			PlaceholderColor(pal.InkMuted).
 			TextColor(pal.Ink).
 			FontSize(FontBody).
@@ -724,26 +738,24 @@ func (a *App) renderVoiceDedicatedEditor(c *ui.Context, pal SurfacePalette, inte
 func (a *App) renderImageDedicatedEditor(c *ui.Context, pal SurfacePalette, modeColors OrbColorSet, interactive bool) {
 	if a.CaptureImagePath == "" {
 		StyleSurfaceCard(
-			ui.Column(c).FillWidth().Padding(26, 18).Gap(14).Center(),
+			ui.Column(c).FillWidth().Padding(14).Gap(0),
 			pal,
 		).Children(func() {
-			ui.Box(c).Size(52, 52).Radius(16).Center().
-				Background(modeColors.BadgeBg).
-				Border(1, modeColors.Mid.Alpha(0.22)).
-				Children(func() {
-					ui.Icon(c, IconImage).Size(24, 24).TextColor(modeColors.BadgeText)
+			ui.Column(c).FillWidth().Height(max(float32(240), captureWorkspaceHeight(c)-190)).
+				Radius(RadiusControl).Background(pal.SoftPanel).Border(1, pal.Border).
+				Center().Gap(14).Children(func() {
+				ui.Icon(c, IconImage).Size(30, 30).TextColor(pal.InkMuted)
+				ui.Text(c, "拍下眼前的画面，或从相册选一张图").
+					FontSize(FontBody + 1).FontWeight(600).TextColor(pal.Ink)
+
+				ui.Row(c).Gap(10).AlignItems(ui.Center).Center().Wrap().Children(func() {
+					if PillAction(c, "capture_camera", IconCamera, "拍照", true).Clicked() && interactive {
+						a.captureCameraAsync()
+					}
+					if PillAction(c, "capture_gallery", IconImage, "相册选图", false).Clicked() && interactive {
+						a.pickFileAsync(false)
+					}
 				})
-
-			ui.Text(c, "拍下眼前的画面，或从相册选一张图").
-				FontSize(FontBody).Bold().TextColor(pal.Ink)
-
-			ui.Row(c).Gap(10).AlignItems(ui.Center).Center().Wrap().Children(func() {
-				if PillAction(c, "capture_camera", IconCamera, "拍照", true).Clicked() && interactive {
-					a.captureCameraAsync()
-				}
-				if PillAction(c, "capture_gallery", IconImage, "相册选图", false).Clicked() && interactive {
-					a.pickFileAsync(false)
-				}
 			})
 		})
 	} else {
@@ -752,7 +764,7 @@ func (a *App) renderImageDedicatedEditor(c *ui.Context, pal SurfacePalette, mode
 			pal,
 		).Children(func() {
 			if src := a.loadCachedImage(a.CaptureImagePath); src != nil {
-				ui.Image(c, src).FillWidth().Height(196).Radius(12).Fit(ui.Cover)
+				ui.Image(c, src).FillWidth().Height(max(float32(220), captureWorkspaceHeight(c)-230)).Radius(12).Fit(ui.Cover)
 			} else {
 				ui.Box(c).FillWidth().Height(140).Radius(12).Center().
 					Background(pal.SoftPanel).Border(1, pal.Border).Children(func() {
@@ -786,7 +798,7 @@ func (a *App) renderImageDedicatedEditor(c *ui.Context, pal SurfacePalette, mode
 			return
 		}
 		ta := ui.TextAreaBase(c, &a.CaptureText).
-			Placeholder("这张图让你想到了什么？写两句吧…").
+			Placeholder("这张图让你想到了什么？一句就够").
 			PlaceholderColor(pal.InkMuted).
 			TextColor(pal.Ink).
 			FontSize(FontBody).

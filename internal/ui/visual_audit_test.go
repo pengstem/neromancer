@@ -184,18 +184,20 @@ func TestVisualAuditAndAntiSlopScreenshots(t *testing.T) {
 	if !app.CaptureDialOpen {
 		t.Fatalf("expected CaptureDialOpen=true after clicking bottom-right seal")
 	}
-	for _, mod := range []string{"语音", "文字", "图文"} {
+	for _, mod := range []string{"说一句", "写一句", "拍一张"} {
 		if _, ok := tt.Find(mod); !ok {
 			t.Fatalf("speed-dial missing icon button %q", mod)
 		}
-		if cnt := countExactText(tt.Texts(), mod); cnt != 1 {
-			t.Fatalf("expected speed-dial button %q to have accessible label only (zero visible ui.Text), got count=%d texts=%v", mod, cnt, tt.Texts())
+		// The bubble carries the label and a plain word sits beside it, so
+		// nobody has to guess what an icon means.
+		if cnt := countExactText(tt.Texts(), mod); cnt != 2 {
+			t.Fatalf("expected speed-dial %q to show its word beside the bubble, got count=%d texts=%v", mod, cnt, tt.Texts())
 		}
 	}
 	assertAuditNoEmojis(t, "dashboard_speed_dial", tt.Texts())
 	maybeSaveAuditPNG(t, auditDir, tt, "ui_dashboard_speed_dial.png")
 
-	if err := tt.Click("语音"); err != nil {
+	if err := tt.Click("说一句"); err != nil {
 		t.Fatalf("click voice dial pill: %v", err)
 	}
 	settleAudit(tt)
@@ -223,7 +225,7 @@ func TestVisualAuditAndAntiSlopScreenshots(t *testing.T) {
 		t.Fatalf("re-open speed dial for text: %v", err)
 	}
 	settleAudit(tt)
-	if err := tt.Click("文字"); err != nil {
+	if err := tt.Click("写一句"); err != nil {
 		t.Fatalf("click text dial circle: %v", err)
 	}
 	settleAudit(tt)
@@ -242,7 +244,7 @@ func TestVisualAuditAndAntiSlopScreenshots(t *testing.T) {
 		t.Fatalf("re-open speed dial for image: %v", err)
 	}
 	settleAudit(tt)
-	if err := tt.Click("图文"); err != nil {
+	if err := tt.Click("拍一张"); err != nil {
 		t.Fatalf("click image dial circle: %v", err)
 	}
 	settleAudit(tt)
@@ -321,8 +323,8 @@ func TestVisualAuditAndAntiSlopScreenshots(t *testing.T) {
 	if _, hasCardsDup := tt.Find("卡片"); hasCardsDup {
 		t.Fatalf("expected Mind Palace binary toggle to pop out ONLY the alternate '时间线' icon, not '卡片'")
 	}
-	if cnt := countExactText(tt.Texts(), "时间线"); cnt != 1 {
-		t.Fatalf("expected popped-out '时间线' circle to be icon-only without visible ui.Text, got count=%d texts=%v", cnt, tt.Texts())
+	if cnt := countExactText(tt.Texts(), "时间线"); cnt != 2 {
+		t.Fatalf("expected popped-out '时间线' circle to show its word beside it, got count=%d texts=%v", cnt, tt.Texts())
 	}
 	maybeSaveAuditPNG(t, auditDir, tt, "ui_archive_speed_dial.png")
 	if err := tt.Click("时间线"); err != nil {
@@ -355,8 +357,8 @@ func TestVisualAuditAndAntiSlopScreenshots(t *testing.T) {
 	if _, hasGraphDup := tt.Find("时间线"); hasGraphDup {
 		t.Fatalf("expected Mind Palace binary toggle in 时间线 mode to pop out ONLY '卡片', not '时间线'")
 	}
-	if cnt := countExactText(tt.Texts(), "卡片"); cnt != 1 {
-		t.Fatalf("expected popped-out '卡片' circle to be icon-only without visible ui.Text, got count=%d texts=%v", cnt, tt.Texts())
+	if cnt := countExactText(tt.Texts(), "卡片"); cnt != 2 {
+		t.Fatalf("expected popped-out '卡片' circle to show its word beside it, got count=%d texts=%v", cnt, tt.Texts())
 	}
 	if err := tt.Click("卡片"); err != nil {
 		t.Fatalf("switch mind palace mode back to cards: %v", err)
@@ -565,7 +567,7 @@ func TestDashboardCaptureSpeedDialInteractions(t *testing.T) {
 		t.Fatalf("open speed dial for text: %v", err)
 	}
 	settleAudit(tt)
-	if err := tt.Click("文字"); err != nil {
+	if err := tt.Click("写一句"); err != nil {
 		t.Fatalf("click text pill: %v", err)
 	}
 	settleAudit(tt)
@@ -582,7 +584,7 @@ func TestDashboardCaptureSpeedDialInteractions(t *testing.T) {
 		t.Fatalf("open speed dial for image: %v", err)
 	}
 	settleAudit(tt)
-	if err := tt.Click("图文"); err != nil {
+	if err := tt.Click("拍一张"); err != nil {
 		t.Fatalf("click image pill: %v", err)
 	}
 	settleAudit(tt)
@@ -609,7 +611,7 @@ func TestDashboardCaptureSpeedDialInteractions(t *testing.T) {
 		t.Fatalf("expected CaptureDialOpen=true after holding down on 记一笔")
 	}
 	// Verify each popped-out option is a standalone 50x50 square/circle (W == H)
-	for _, lbl := range []string{"语音", "文字", "图文"} {
+	for _, lbl := range []string{"说一句", "写一句", "拍一张"} {
 		optR, found := tt.Find(lbl)
 		if !found {
 			t.Fatalf("missing popped-out circular option %q", lbl)
@@ -620,9 +622,9 @@ func TestDashboardCaptureSpeedDialInteractions(t *testing.T) {
 	}
 
 	// Keep holding and glide finger across 语音 -> 图文 -> back to 文字, then release!
-	voiceR, _ := tt.Find("语音")
-	imgR, _ := tt.Find("图文")
-	txtR, _ := tt.Find("文字")
+	voiceR, _ := tt.Find("说一句")
+	imgR, _ := tt.Find("拍一张")
+	txtR, _ := tt.Find("写一句")
 
 	tt.FingerMove(voiceR.X+voiceR.W*0.5, voiceR.Y+voiceR.H*0.5)
 	tt.Frame()
@@ -757,23 +759,23 @@ func TestOrbDialFloatAnimationMonochromeAndNoBoxShadow(t *testing.T) {
 	tt.FingerUp(cx, cy)
 	tt.Frame() // t = 40ms into open
 
-	voiceEarly, okV := tt.Find("语音")
-	imgEarly, okI := tt.Find("图文")
+	voiceEarly, okV := tt.Find("说一句")
+	imgEarly, okI := tt.Find("拍一张")
 	if !okV || !okI {
 		t.Fatalf("expected floating option buttons mounted during float-up, voice=%v img=%v", okV, okI)
 	}
 
 	tt.Advance(130 * time.Millisecond)
 	tt.Frame() // t = 170ms mid-flight
-	voiceMid, _ := tt.Find("语音")
-	imgMid, _ := tt.Find("图文")
+	voiceMid, _ := tt.Find("说一句")
+	imgMid, _ := tt.Find("拍一张")
 
 	for i := 0; i < 12; i++ {
 		tt.Advance(60 * time.Millisecond)
 		tt.Frame()
 	}
-	voiceEnd, _ := tt.Find("语音")
-	imgEnd, _ := tt.Find("图文")
+	voiceEnd, _ := tt.Find("说一句")
+	imgEnd, _ := tt.Find("拍一张")
 
 	if !(voiceEarly.Y > voiceMid.Y && voiceMid.Y > voiceEnd.Y) {
 		t.Fatalf("expected 语音 circle to smoothly float upward over time: earlyY=%.1f midY=%.1f endY=%.1f",
