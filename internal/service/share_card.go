@@ -113,7 +113,7 @@ func renderProceduralOrbCard(node domain.IdeaNode, evCount int) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 
 	c1, c2 := themeColors(node.Theme)
-	bgTop := color.RGBA{252, 249, 244, 255}
+	bgTop := color.RGBA{244, 241, 235, 255}
 	bgBot := mixRGBA(bgTop, c2, 0.14)
 
 	for y := 0; y < h; y++ {
@@ -181,17 +181,18 @@ func renderProceduralOrbCard(node domain.IdeaNode, evCount int) *image.RGBA {
 }
 
 func themeColors(t domain.OrbTheme) (inner, outer color.RGBA) {
+	// Muted mineral pigments matching ui.ColorsForTheme.
 	switch t {
 	case domain.ThemeSky:
-		return color.RGBA{186, 230, 253, 255}, color.RGBA{56, 189, 248, 255}
+		return color.RGBA{230, 238, 243, 255}, color.RGBA{61, 106, 140, 255}
 	case domain.ThemeAmber:
-		return color.RGBA{254, 240, 138, 255}, color.RGBA{245, 158, 11, 255}
+		return color.RGBA{246, 236, 218, 255}, color.RGBA{176, 120, 40, 255}
 	case domain.ThemeMint:
-		return color.RGBA{167, 243, 208, 255}, color.RGBA{20, 184, 166, 255}
+		return color.RGBA{227, 239, 232, 255}, color.RGBA{58, 122, 93, 255}
 	case domain.ThemeLavender:
-		return color.RGBA{221, 214, 254, 255}, color.RGBA{139, 92, 246, 255}
+		return color.RGBA{237, 232, 243, 255}, color.RGBA{115, 90, 153, 255}
 	default: // Coral
-		return color.RGBA{254, 205, 211, 255}, color.RGBA{244, 114, 132, 255}
+		return color.RGBA{249, 232, 226, 255}, color.RGBA{196, 70, 43, 255}
 	}
 }
 

@@ -91,7 +91,7 @@ func (a *App) DesktopWidgetView(c *ui.Context) {
 	ui.Themed(c, NeromancerTheme()).Fill().Padding(6).Children(func() {
 		ui.Row(c).Fill().Padding(8, 10).Gap(6).AlignItems(ui.Center).
 			Radius(22).Background(ColorCardBg).Border(1, ColorBorderSoft).
-			Shadow(0, 8, 22, 0, ui.RGBA(20, 21, 25, 0.12)).
+			Shadow(0, 8, 22, 0, ui.RGBA(52, 40, 22, 0.12)).
 			DragWindow().
 			Children(func() {
 				ui.Column(c).Gap(1).Grow(1).Shrink(1).MinWidth(0).Children(func() {

@@ -376,7 +376,7 @@ func (a *App) renderTopFilterCapsule(c *ui.Context, pal SurfacePalette, key, lab
 		Padding(5, 11).Radius(RadiusPill).Center().Shrink(0).
 		Background(bg).Cursor(ui.CursorPointer).Label(label)
 	if !active {
-		pill.Border(1, pal.Border.Alpha(0.65)).Shadow(0, 1, 4, 0, ui.RGBA(18, 22, 33, 0.025))
+		pill.Border(1, pal.Border.Alpha(0.65)).Shadow(0, 1, 4, 0, ui.RGBA(52, 40, 22, 0.025))
 	}
 	mobile.Ink(pill)
 	pill.OnClick(func() {

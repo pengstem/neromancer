@@ -706,7 +706,7 @@ func (a *App) renderPulseFilterOverlay(c *ui.Context) {
 		Absolute().Right(10).Top(44).Width(192).Padding(11, 13).Gap(8).Radius(RadiusCard).
 		Material(glass.Glass{}).
 		Background(pulseBgElevated).Border(1, pal.Border).
-		Shadow(0, 8, 24, 0, ui.RGBA(18, 22, 33, 0.12)).
+		Shadow(0, 8, 24, 0, ui.RGBA(52, 40, 22, 0.12)).
 		ZIndex(50).
 		Children(func() {
 			a.renderLightToggleRow(c, "pf_evs", "显示合并原记录点", a.Pulse.ShowEvidences, func() {

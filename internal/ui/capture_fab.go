@@ -17,12 +17,12 @@ const (
 )
 
 var (
-	orbMonoBlack       = ui.Hex("#141519")
-	orbMonoBlackHover  = ui.Hex("#262932")
-	orbMonoBlackActive = ui.Hex("#0B0C0E")
-	orbMonoWhite       = ui.Hex("#FFFFFF")
-	orbMonoWhiteHover  = ui.Hex("#F5F6F8")
-	orbMonoBorderLight = ui.RGBA(20, 21, 25, 0.12)
+	orbMonoBlack       = ui.Hex("#1F1D1A")
+	orbMonoBlackHover  = ui.Hex("#2F2C28")
+	orbMonoBlackActive = ui.Hex("#12110F")
+	orbMonoWhite       = ui.Hex("#FFFDF9")
+	orbMonoWhiteHover  = ui.Hex("#F0ECE4")
+	orbMonoBorderLight = ui.RGBA(74, 56, 30, 0.14)
 	orbMonoBorderDark  = ui.RGBA(255, 255, 255, 0.14)
 )
 

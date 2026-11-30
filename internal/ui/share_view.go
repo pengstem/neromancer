@@ -180,7 +180,7 @@ func (a *App) renderShareModal(c *ui.Context) {
 
 				ui.Box(c).FillWidth().Radius(RadiusCard).
 					Border(1, pal.Border.Alpha(0.75)).
-					Shadow(0, 4, 16, 0, ui.RGBA(18, 22, 33, 0.05)).
+					Shadow(0, 4, 16, 0, ui.RGBA(52, 40, 22, 0.05)).
 					Children(func() {
 						renderPosterArtCard(c, pal, node, evCount, false)
 					})

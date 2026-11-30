@@ -692,7 +692,7 @@ func (a *App) renderBanner(c *ui.Context, pal SurfacePalette) {
 				Children(func() {
 					ui.Row(c).Padding(7, 14).Gap(8).AlignItems(ui.Center).MaxWidth(420).
 						Radius(RadiusPill).Background(pal.Card).Border(1, pal.Border).
-						Shadow(0, 6, 18, 0, ui.RGBA(18, 22, 33, 0.08)).
+						Shadow(0, 6, 18, 0, ui.RGBA(52, 40, 22, 0.08)).
 						Children(func() {
 							ui.Spinner(c).Size(14, 14)
 							ui.Text(c, a.BusyTask).FontSize(FontMeta).FontWeight(500).TextColor(pal.Ink).SingleLine()
@@ -719,7 +719,7 @@ func (a *App) renderBanner(c *ui.Context, pal SurfacePalette) {
 			Children(func() {
 				ui.Row(c).Padding(6, 8, 6, 13).Gap(8).AlignItems(ui.Center).MaxWidth(440).
 					Radius(RadiusPill).Background(pal.Card).Border(1, border).
-					Shadow(0, 6, 18, 0, ui.RGBA(18, 22, 33, 0.09)).
+					Shadow(0, 6, 18, 0, ui.RGBA(52, 40, 22, 0.09)).
 					Children(func() {
 						ui.Box(c).Size(7, 7).Radius(4).Background(dotCol).Shrink(0)
 						ui.Text(c, a.BannerText).FontSize(FontMeta).FontWeight(500).TextColor(fg).SingleLine()

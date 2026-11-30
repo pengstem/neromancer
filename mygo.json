@@ -8,10 +8,10 @@
   "android": {
     "minSdk": 26,
     "permissions": ["RECORD_AUDIO"],
-    "splash": "#FAF7F2",
+    "splash": "#F4F1EB",
     "adaptiveIcon": {
       "foreground": "resources/icon-foreground.png",
-      "background": "#FAF7F2"
+      "background": "#F4F1EB"
     }
   }
 }

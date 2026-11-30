@@ -369,7 +369,7 @@ func (a *App) renderCaptureModal(c *ui.Context) {
 		// Paint only the expanding surface. Scaling, clipping and fading the live
 		// editor here would lay it out and composite it on every opening frame.
 		root.Role(ui.RoleDialog).Label(spec.title).Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(r, ui.RGBA(18, 22, 33, scrimAlpha), 0)
+			p.Fill(r, ui.RGBA(52, 40, 22, scrimAlpha), 0)
 			p.Fill(vRect, lerpColor(pal.Canvas, pal.Card, orbSeedAlpha), vRad)
 			p.Stroke(vRect, pal.Border.Alpha(0.85*(1-openingProgress)), vRad, 1)
 			if orbSeedAlpha > 0.02 {
@@ -384,7 +384,7 @@ func (a *App) renderCaptureModal(c *ui.Context) {
 		// 1. Scrim + outer elevation shadow painted in window coordinates
 		if scrimAlpha > 0.004 || morphing {
 			scrim := ui.Box(c).Key("capture_fullscreen_scrim").Absolute().Fill().
-				Background(ui.RGBA(18, 22, 33, scrimAlpha))
+				Background(ui.RGBA(52, 40, 22, scrimAlpha))
 			if !interactive {
 				scrim.PassThrough()
 			}
@@ -398,7 +398,7 @@ func (a *App) renderCaptureModal(c *ui.Context) {
 				}
 				scrim.Draw(func(p *ui.Painter, _ ui.Rect) {
 					if shadowOp > 0.01 {
-						p.Shadow(shadowRect, shadowRad, 0, 12, 32, 0, ui.RGBA(18, 22, 33, 0.16*shadowOp))
+						p.Shadow(shadowRect, shadowRad, 0, 12, 32, 0, ui.RGBA(52, 40, 22, 0.16*shadowOp))
 					}
 				})
 			}
@@ -579,7 +579,7 @@ func (a *App) renderDedicatedCaptureWorkspace(
 				pressScale := submitBtn.Spring("press", ternaryFloat(submitBtn.Pressed(), 0.98, 1.0))
 				submitBtn.FillWidth().Padding(13, 18).Radius(RadiusControl).Center().
 					Background(pal.Ink).TextColor(pal.Card).
-					Shadow(0, 6, 18, 0, ui.RGBA(20, 21, 25, 0.14)).
+					Shadow(0, 6, 18, 0, ui.RGBA(52, 40, 22, 0.14)).
 					Scale(pressScale, pressScale).
 					Cursor(ui.CursorPointer).Label("记下来")
 				mobile.Ink(submitBtn)
@@ -676,7 +676,7 @@ func (a *App) renderVoiceDedicatedEditor(c *ui.Context, pal SurfacePalette, inte
 			Children(func() {
 				micBtn := ui.ButtonBase(c).Key("voice_centerpiece_btn").Size(90, 90).Radius(45).
 					Center().Background(btnBg).
-					Shadow(0, 8, 22, 0, ui.RGBA(20, 21, 25, 0.16)).
+					Shadow(0, 8, 22, 0, ui.RGBA(52, 40, 22, 0.16)).
 					Cursor(ui.CursorPointer).Label(btnLabel)
 				mobile.Ink(micBtn)
 				micBtn.Children(func() {

@@ -102,7 +102,7 @@ func main() {
 			Height:          892,
 			MinWidth:        360,
 			MinHeight:       620,
-			BackgroundColor: "#F2F3F6",
+			BackgroundColor: "#F4F1EB",
 			StateKey:        "neromancer_mobile",
 			Content:         ui.View(app.RootView),
 		})
