@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -42,10 +43,10 @@ func (a *App) renderDashboardView(c *ui.Context, pullDist, pullThreshold float32
 
 			sc.Children(func() {
 				inner := func() {
-					ui.Column(c).FillWidth().Padding(4, padX, 96+bottomSafe, padX).Gap(12).Children(func() {
-						a.renderDashboardHeroRow(c, pal, phone)
-						a.renderDashboardWordCloudGlobe(c, pal)
+					ui.Column(c).FillWidth().Padding(4, padX, 112+bottomSafe, padX).Gap(14).Children(func() {
+						a.renderDashboardGreeting(c, pal)
 						a.renderDashboardSynthesisCard(c, pal)
+						a.renderDashboardWordCloudGlobe(c, pal)
 						a.renderDashboardQuestionsCard(c, pal)
 					})
 				}
@@ -99,102 +100,90 @@ func (a *App) renderDashboardHeader(c *ui.Context, pal SurfacePalette, padX, pul
 	})
 }
 
-func (a *App) renderDashboardHeroRow(c *ui.Context, pal SurfacePalette, phone bool) {
+// renderDashboardGreeting opens the dashboard like the first page of a
+// notebook: a greeting, today's date with how much is saved, and one line of
+// what the user has been circling around lately.
+func (a *App) renderDashboardGreeting(c *ui.Context, pal SurfacePalette) {
 	digest := a.DashboardDigest
-	winW, _ := c.Size()
-
-	rightW := float32(126)
-	if !phone {
-		rightW = 168
-	} else if winW > 0 && winW < 380 {
-		rightW = 114
+	now := c.Now()
+	if now.IsZero() {
+		now = time.Now()
 	}
 
-	ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Stretch).Children(func() {
-		// Left card: AI Persona Insight harmonized with Vermilion & Obsidian tokens
-		StyleSurfaceCard(
-			ui.Column(c).Grow(1).Basis(0).Padding(14, 15).Gap(8),
-			pal,
-		).Children(func() {
-			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(6, 6).Radius(3).Background(ColorVermilion).Shrink(0)
-					ui.Text(c, "AI 灵感画像").FontSize(FontCaption).FontWeight(700).TextColor(ColorVermilion).SingleLine()
-				})
-				if a.Deps.AI != nil && a.Deps.AI.Configured() {
-					if GhostIconAction(c, "dash_spark_refresh", IconRefresh, "刷新洞察", false).
-						Size(24, 24).Clicked() {
-						a.RunAsync("正在刷新灵感看板…", func(ctx context.Context) error {
-							spark, err := a.Deps.Incubate.SuggestShowcaseSpark(ctx)
-							if err != nil {
-								return err
-							}
-							a.Dispatch(func() { a.ShowcaseSpark = spark })
-							return nil
-						})
-					}
-				}
-			})
+	ui.Column(c).FillWidth().Padding(6, 4, 4, 4).Gap(6).Children(func() {
+		ui.Text(c, greetingFor(now)).FontSize(FontGreeting).Bold().TextColor(pal.Ink).SingleLine()
 
-			ui.Text(c, digest.PersonaHeadline).FontSize(FontCardTitle).Bold().LineHeight(1.32).
-				TextColor(pal.Ink).MaxLines(2)
-
-			summaryText := digest.PersonaSummary
-			if strings.TrimSpace(a.ShowcaseSpark) != "" {
-				summaryText = a.ShowcaseSpark
-			}
-			ui.Text(c, summaryText).FontSize(FontMeta).LineHeight(1.48).
-				TextColor(pal.InkSecondary).MaxLines(3)
-		})
-
-		// Right card: Weekly Metric & Sparkline harmonized with Ink + Vermilion live dot
-		metricBtn := StyleSurfaceCard(
-			ui.ButtonBase(c).Key("dash_metric_tile").Width(rightW).Shrink(0).Padding(14),
-			pal,
-		).Cursor(ui.CursorPointer).Label("打开思维宫殿")
-		mobile.Ink(metricBtn)
-		metricBtn.OnClick(func() {
+		metric := ui.ButtonBase(c).Key("dash_metric_tile").AlignSelf(ui.Start).
+			Radius(RadiusTag).Cursor(ui.CursorPointer).Label("打开思维宫殿")
+		mobile.Ink(metric)
+		metric.OnClick(func() {
 			mygo.Haptics.Selection()
 			a.enterArchiveWithTag("")
 		}).Children(func() {
-			ui.Column(c).Fill().Justify(ui.SpaceBetween).Gap(6).Children(func() {
-				ui.Text(c, "本周积累").FontSize(FontCaption).FontWeight(600).TextColor(pal.InkMuted).SingleLine()
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, fmt.Sprintf("%d月%d日 %s", now.Month(), now.Day(), weekdayCN(now))).
+					FontSize(FontBody).TextColor(pal.InkSecondary).SingleLine()
+				ui.Text(c, "·").FontSize(FontBody).TextColor(pal.InkMuted)
+				ui.Text(c, "已存下").FontSize(FontBody).TextColor(pal.InkSecondary).SingleLine()
+				ui.Textf(c, "%d", digest.TotalNodes).FontSize(FontBody).Bold().FontFeatures("tnum").
+					TextColor(pal.Ink).SingleLine()
+				ui.Text(c, "条想法").FontSize(FontBody).TextColor(pal.InkSecondary).SingleLine()
+			})
+		})
 
-				ui.Row(c).FillWidth().AlignItems(ui.End).Gap(4).Children(func() {
-					ui.Text(c, fmt.Sprintf("%02d", digest.TotalNodes)).
-						FontSize(FontMetric).Bold().FontFeatures("tnum").TextColor(pal.Ink).SingleLine()
-					ui.Text(c, "篇").
-						FontSize(FontCaption).Padding(0, 0, 4, 0).TextColor(pal.InkMuted).SingleLine().MinWidth(0)
+		summary := strings.TrimSpace(digest.PersonaSummary)
+		if strings.TrimSpace(a.ShowcaseSpark) != "" {
+			summary = strings.TrimSpace(a.ShowcaseSpark)
+		}
+		ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Padding(10, 0, 0, 0).Children(func() {
+			ui.Box(c).Width(2).FillHeight().Radius(1).Background(ColorVermilion.Alpha(0.7)).Shrink(0)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(6).Children(func() {
+					ui.Text(c, "AI 灵感画像").FontSize(FontCaption).FontWeight(600).LetterSpacing(0.5).
+						TextColor(ColorVermilion).SingleLine()
+					ui.Spacer(c).Grow(1)
+					if a.Deps.AI != nil && a.Deps.AI.Configured() {
+						if GhostIconAction(c, "dash_spark_refresh", IconRefresh, "刷新洞察", false).
+							Size(22, 22).Clicked() {
+							a.RunAsync("正在刷新灵感看板…", func(ctx context.Context) error {
+								spark, err := a.Deps.Incubate.SuggestShowcaseSpark(ctx)
+								if err != nil {
+									return err
+								}
+								a.Dispatch(func() { a.ShowcaseSpark = spark })
+								return nil
+							})
+						}
+					}
 				})
-
-				ptsNorm := digest.Sparkline
-				ui.Box(c).FillWidth().Height(26).Draw(func(p *ui.Painter, r ui.Rect) {
-					drawDashboardSparkline(p, r, ptsNorm, pal.Ink.Alpha(0.72), ColorVermilion)
-				})
+				ui.Text(c, digest.PersonaHeadline).FontSize(FontCardTitle).FontWeight(600).
+					TextColor(pal.Ink).MaxLines(2)
+				if summary != "" {
+					ui.Text(c, summary).FontSize(FontMeta + 0.5).LineHeight(1.55).
+						TextColor(pal.InkSecondary).MaxLines(2)
+				}
 			})
 		})
 	})
 }
 
-func drawDashboardSparkline(p *ui.Painter, r ui.Rect, values []float32, strokeCol, tipCol ui.Color) {
-	if p == nil || r.W < 12 || r.H < 8 || len(values) < 2 {
-		return
+func greetingFor(t time.Time) string {
+	switch h := t.Hour(); {
+	case h < 5:
+		return "夜深了"
+	case h < 11:
+		return "早上好"
+	case h < 14:
+		return "中午好"
+	case h < 18:
+		return "下午好"
+	default:
+		return "晚上好"
 	}
-	pts := make([][2]float32, len(values))
-	padX := float32(2)
-	usableW := max(float32(4), r.W-padX*2)
-	for i, v := range values {
-		t := float32(i) / float32(len(values)-1)
-		clamped := max(float32(0.08), min(float32(0.95), v))
-		x := r.X + padX + usableW*t
-		y := r.Y + r.H*(1.0-clamped)
-		pts[i] = [2]float32{x, y}
-	}
-	p.StrokePolyline(pts, 1.8, strokeCol)
-	last := pts[len(pts)-1]
-	var dot ui.Path
-	dot.Circle(last[0], last[1], 2.6)
-	p.FillPath(&dot, tipCol)
+}
+
+func weekdayCN(t time.Time) string {
+	return [...]string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}[t.Weekday()]
 }
 
 func dashQuietTextBtn(c *ui.Context, pal SurfacePalette, key, label string, muted bool) ui.Element {
@@ -221,6 +210,9 @@ func dashQuietTextBtn(c *ui.Context, pal SurfacePalette, key, label string, mute
 	return b
 }
 
+// renderDashboardSynthesisCard surfaces a link the AI noticed between ideas.
+// It is only a suggestion: the user can put them under one topic, open them,
+// or set the suggestion aside.
 func (a *App) renderDashboardSynthesisCard(c *ui.Context, pal SurfacePalette) {
 	total := len(a.SleepInsights)
 	idx := a.SleepPageIdx
@@ -237,12 +229,12 @@ func (a *App) renderDashboardSynthesisCard(c *ui.Context, pal SurfacePalette) {
 	}
 
 	StyleSurfaceCard(
-		ui.Column(c).Key("dash_synthesis_card").FillWidth().Padding(15, 16).Gap(8),
+		ui.Column(c).Key("dash_synthesis_card").FillWidth().Padding(16, 18).Gap(10),
 		pal,
 	).Children(func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "灵感串联").FontSize(FontBody).Bold().TextColor(pal.Ink)
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(1).MinWidth(0).Children(func() {
+				SectionEyebrow(c, pal, "灵感串联", true)
 				if total > 1 {
 					ui.Textf(c, "%d / %d", idx+1, total).
 						FontSize(FontMeta).FontFeatures("tnum").TextColor(pal.InkMuted)
@@ -252,12 +244,12 @@ func (a *App) renderDashboardSynthesisCard(c *ui.Context, pal SurfacePalette) {
 			ui.Row(c).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
 				if total > 1 {
 					if GhostIconAction(c, "dash_sleep_prev", IconChevronLeft, "上一条串联", false).
-						Size(26, 26).Clicked() {
+						Size(28, 28).Clicked() {
 						mygo.Haptics.Selection()
 						a.SleepPageIdx = (idx - 1 + total) % total
 					}
 					if GhostIconAction(c, "dash_sleep_next", IconChevronRight, "下一条串联", false).
-						Size(26, 26).Clicked() {
+						Size(28, 28).Clicked() {
 						mygo.Haptics.Selection()
 						a.SleepPageIdx = (idx + 1) % total
 					}
@@ -276,67 +268,76 @@ func (a *App) renderDashboardSynthesisCard(c *ui.Context, pal SurfacePalette) {
 		})
 
 		if total == 0 {
-			ui.Text(c, "暂无串联线索").
-				FontSize(FontMeta).TextColor(pal.InkSecondary).Padding(2, 0)
+			ui.Text(c, "暂无串联线索").FontSize(FontCardTitle).FontWeight(600).TextColor(pal.Ink)
+			ui.Text(c, "记得多了，AI 会帮你找出两条想法之间你没注意到的联系。").
+				FontSize(FontMeta + 0.5).LineHeight(1.55).TextColor(pal.InkSecondary)
 			return
 		}
 
 		ins := a.SleepInsights[idx]
 
-		ui.Text(c, ins.Title).
-			FontSize(FontCardTitle).Bold().LineHeight(1.36).TextColor(pal.Ink)
-
-		ui.Text(c, ins.SparkSummary).
-			FontSize(FontBody).LineHeight(1.56).TextColor(pal.InkSecondary).MaxLines(4)
+		ui.Text(c, ins.Title).FontSize(FontCardTitle + 1).FontWeight(600).LineHeight(1.4).TextColor(pal.Ink)
+		ui.Text(c, ins.SparkSummary).FontSize(FontBody).LineHeight(1.62).TextColor(pal.InkSecondary).MaxLines(4)
 
 		var linked []domain.IdeaNode
 		for _, nid := range ins.ConnectedNodeIDs {
 			if nd, ok := a.NodeByID[nid]; ok {
 				linked = append(linked, nd)
-				if len(linked) >= 2 {
+				if len(linked) >= 3 {
 					break
 				}
 			}
 		}
 
-		ui.Box(c).FillWidth().Height(1).Background(pal.Border.Alpha(0.55))
-
-		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
-			ui.Row(c).Gap(4).AlignItems(ui.Center).Grow(1).MinWidth(0).Children(func() {
-				for i, nd := range linked {
+		if len(linked) > 0 {
+			ui.Column(c).FillWidth().Gap(2).Padding(2, 0, 0, 0).Children(func() {
+				for _, nd := range linked {
 					node := nd
-					if i > 0 {
-						ui.Text(c, "·").FontSize(FontMeta).TextColor(pal.InkMuted).Shrink(0)
-					}
 					linkBtn := ui.ButtonBase(c).Key(fmt.Sprintf("dash_sleep_link_%s_%s", ins.ID, node.ID))
 					face := ui.Transparent
-					fg := pal.InkSecondary
 					if linkBtn.Pressed() {
 						face = pal.Border.Alpha(0.45)
-						fg = pal.Ink
 					} else if linkBtn.Hovered() {
 						face = pal.SoftPanel
-						fg = pal.Ink
 					}
-					linkBtn.Padding(3, 5).Radius(RadiusTag).Background(face).
-						Cursor(ui.CursorPointer).Shrink(1).MinWidth(0).
-						Label("查看关联灵感：" + node.Title)
+					linkBtn.FillWidth().Padding(7, 8).Radius(RadiusControl).Background(face).
+						Cursor(ui.CursorPointer).Label("查看关联灵感：" + node.Title)
 					mobile.Ink(linkBtn)
 					if linkBtn.Clicked() {
 						mygo.Haptics.Selection()
 						a.openNodeDetail(c, node.ID)
 					}
 					linkBtn.Children(func() {
-						ui.Row(c).Gap(2).AlignItems(ui.Center).MinWidth(0).Children(func() {
-							ui.Text(c, node.Title).FontSize(FontMeta).FontWeight(500).
-								TextColor(fg).SingleLine().MinWidth(0)
-							ui.Icon(c, IconChevronRight).Size(12, 12).TextColor(pal.InkMuted).Shrink(0)
+						ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+							ui.Icon(c, SVGForIconKey(domain.ResolveIdeaIconKey(node))).Size(14, 14).
+								TextColor(ColorsForTheme(node.Theme).Mid).Shrink(0)
+							ui.Text(c, node.Title).FontSize(FontBody).FontWeight(500).
+								TextColor(pal.Ink).SingleLine().Grow(1).MinWidth(0)
+							ui.Text(c, domain.ResolveIdeaFolder(node)).FontSize(FontCaption).
+								TextColor(pal.InkMuted).SingleLine().Shrink(0)
 						})
 					})
 				}
 			})
+		}
 
-			if dashQuietTextBtn(c, pal, "dash_sleep_dismiss_"+ins.ID, "已读", true).Clicked() {
+		ui.Row(c).FillWidth().Justify(ui.End).AlignItems(ui.Center).Gap(8).Children(func() {
+			if len(linked) >= 2 && !sameTopic(linked) {
+				target := domain.ResolveIdeaFolder(linked[0])
+				if PillAction(c, "dash_sleep_merge_"+ins.ID, IconArchiveFolder, "放进同一主题", false).Clicked() {
+					mygo.Haptics.Success()
+					for _, nd := range linked[1:] {
+						if _, err := a.Deps.Organize.MoveToTopic(nd.ID, target); err != nil {
+							a.setErrorBanner(err.Error())
+							return
+						}
+					}
+					_ = a.Deps.Store.DismissSleepInsight(ins.ID)
+					_ = a.ReloadVault()
+					a.setBanner("都放进了「" + target + "」")
+				}
+			}
+			if dashQuietTextBtn(c, pal, "dash_sleep_dismiss_"+ins.ID, "知道了", true).Clicked() {
 				mygo.Haptics.Light()
 				_ = a.Deps.Store.DismissSleepInsight(ins.ID)
 				_ = a.ReloadVault()
@@ -345,6 +346,17 @@ func (a *App) renderDashboardSynthesisCard(c *ui.Context, pal SurfacePalette) {
 	})
 }
 
+func sameTopic(nodes []domain.IdeaNode) bool {
+	for _, n := range nodes[1:] {
+		if !domain.SameAxisName(domain.ResolveIdeaFolder(n), domain.ResolveIdeaFolder(nodes[0])) {
+			return false
+		}
+	}
+	return true
+}
+
+// renderDashboardQuestionsCard lists the open questions the AI left on recent
+// ideas, numbered like the ones inside an idea so the two read as one thing.
 func (a *App) renderDashboardQuestionsCard(c *ui.Context, pal SurfacePalette) {
 	type questionItem struct {
 		NodeID   string
@@ -359,33 +371,29 @@ func (a *App) renderDashboardQuestionsCard(c *ui.Context, pal SurfacePalette) {
 		if q == "" {
 			continue
 		}
-		items = append(items, questionItem{
-			NodeID:   n.ID,
-			Question: q,
-		})
+		items = append(items, questionItem{NodeID: n.ID, Question: q})
 		if len(items) >= 3 {
 			break
 		}
 	}
 
 	StyleSurfaceCard(
-		ui.Column(c).Key("dash_questions_card").FillWidth().Padding(14, 16).Gap(4),
+		ui.Column(c).Key("dash_questions_card").FillWidth().Padding(16, 18).Gap(4),
 		pal,
 	).Children(func() {
-		ui.Box(c).FillWidth().Padding(0, 0, 4, 0).Children(func() {
-			ui.Text(c, "待深化追问").FontSize(FontBody).Bold().TextColor(pal.Ink)
+		ui.Box(c).FillWidth().Padding(0, 0, 6, 0).Children(func() {
+			SectionEyebrow(c, pal, "待深化追问", false)
 		})
 
 		if len(items) == 0 {
-			ui.Text(c, "暂无待深化线索").
-				FontSize(FontMeta).TextColor(pal.InkSecondary).Padding(4, 0)
+			ui.Text(c, "暂无待深化线索").FontSize(FontMeta).TextColor(pal.InkSecondary).Padding(4, 0)
 			return
 		}
 
 		for i, item := range items {
 			it := item
 			if i > 0 {
-				ui.Box(c).FillWidth().Height(1).Background(pal.Border.Alpha(0.55))
+				ui.Box(c).FillWidth().Height(1).Background(pal.Border.Alpha(0.6))
 			}
 			rowBtn := ui.ButtonBase(c).Key(fmt.Sprintf("dash_q_%s", it.NodeID))
 			face := ui.Transparent
@@ -394,7 +402,7 @@ func (a *App) renderDashboardQuestionsCard(c *ui.Context, pal SurfacePalette) {
 			} else if rowBtn.Hovered() {
 				face = pal.SoftPanel
 			}
-			rowBtn.FillWidth().Padding(9, 2).Radius(RadiusControl).
+			rowBtn.FillWidth().Padding(11, 2).Radius(RadiusControl).
 				Background(face).Cursor(ui.CursorPointer).Label(it.Question)
 			mobile.Ink(rowBtn)
 			if rowBtn.Clicked() {
@@ -402,9 +410,12 @@ func (a *App) renderDashboardQuestionsCard(c *ui.Context, pal SurfacePalette) {
 				a.openNodeDetail(c, it.NodeID)
 			}
 			rowBtn.Children(func() {
-				ui.Row(c).FillWidth().Gap(9).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, it.Question).FontSize(FontBody).TextColor(pal.Ink).Grow(1).MinWidth(0).SingleLine()
-					ui.Icon(c, IconChevronRight).Size(14, 14).TextColor(pal.InkMuted).Shrink(0)
+				ui.Row(c).FillWidth().Gap(10).AlignItems(ui.Start).Children(func() {
+					ui.Textf(c, "%02d", i+1).FontSize(FontMeta).FontWeight(700).FontFeatures("tnum").
+						TextColor(ColorVermilion).Padding(2, 0, 0, 0).Shrink(0)
+					ui.Text(c, it.Question).FontSize(FontBody).LineHeight(1.55).TextColor(pal.Ink).
+						Grow(1).MinWidth(0).MaxLines(2)
+					ui.Icon(c, IconChevronRight).Size(14, 14).TextColor(pal.InkMuted).Shrink(0).Margin(3, 0, 0, 0)
 				})
 			})
 		}

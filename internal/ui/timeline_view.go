@@ -270,7 +270,7 @@ func (a *App) renderTimelineSection(c *ui.Context, pal SurfacePalette, m service
 			ui.Text(c, m.Title).FontSize(FontCardTitle).FontWeight(600).TextColor(pal.Ink)
 		}
 		if strings.TrimSpace(m.Body) != "" {
-			ui.Text(c, m.Body).FontSize(FontBody+1).LineHeight(1.72).TextColor(pal.Ink)
+			ui.Text(c, m.Body).FontSize(FontBody + 1).LineHeight(1.72).TextColor(pal.Ink)
 		}
 	})
 }

@@ -136,7 +136,7 @@ func TestVisualAuditAndAntiSlopScreenshots(t *testing.T) {
 	settleAudit(tt)
 
 	// 1. Homepage Bento Dashboard + 3D Inspiration Globe + unified bottom-right Vermilion Seal (no title/icon, no search, no duplicates, no bottom nav bar)
-	for _, want := range []string{"AI 灵感画像", "本周积累", "灵感串联", "灵感星云球", "待深化追问"} {
+	for _, want := range []string{"AI 灵感画像", "已存下", "灵感串联", "灵感星云球", "待深化追问"} {
 		if !tt.HasText(want) {
 			t.Fatalf("dashboard missing expected label %q", want)
 		}
@@ -1028,14 +1028,14 @@ func TestDashboardInlineSynthesis(t *testing.T) {
 	settleAudit(tt)
 
 	// Dismissing both insights transitions cleanly to inline empty state ("暂无串联线索" + "找找联系").
-	if err := tt.Click("已读"); err != nil {
+	if err := tt.Click("知道了"); err != nil {
 		t.Fatalf("dismiss first insight: %v", err)
 	}
 	settleAudit(tt)
 	if len(app.SleepInsights) != 1 {
 		t.Fatalf("expected 1 remaining insight, got %d", len(app.SleepInsights))
 	}
-	if err := tt.Click("已读"); err != nil {
+	if err := tt.Click("知道了"); err != nil {
 		t.Fatalf("dismiss second insight: %v", err)
 	}
 	settleAudit(tt)

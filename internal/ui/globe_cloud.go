@@ -167,23 +167,16 @@ func (a *App) renderDashboardWordCloudGlobe(c *ui.Context, pal SurfacePalette) {
 	}
 	_, _, bottomSafe, _ := c.SafeArea()
 
+	// A square stage under the cards above: big enough to spin with a thumb,
+	// small enough that the questions below still peek into the first screen.
 	var stageW float32
-	var stageH float32
 	if phone {
-		stageW = max(float32(240), winW-60)
-		// The globe takes the first screen under the portrait, including the slots
-		// that used to belong to 灵感串联 and 待深化追问.
-		stageH = winH - 220 - bottomSafe
-		if stageH < 420 {
-			stageH = 420
-		}
+		stageW = max(float32(240), winW-64)
 	} else {
-		stageW = max(float32(360), min(winW, 760)-84)
-		stageH = winH - 260 - bottomSafe
-		if stageH < 460 {
-			stageH = 460
-		}
+		stageW = max(float32(360), min(winW, 760)-88)
 	}
+	stageH := min(stageW*0.92, max(float32(300), winH*0.46))
+	_ = bottomSafe
 
 	a.ensureGlobeCache(c, terms)
 	pts := a.Globe.CachedPts
@@ -193,25 +186,17 @@ func (a *App) renderDashboardWordCloudGlobe(c *ui.Context, pal SurfacePalette) {
 		ui.Column(c).Key("dash_globe_card").FillWidth().Padding(14, 16).Gap(8),
 		pal,
 	).Children(func() {
-		ui.Text(c, "灵感星云球").FontSize(FontBody).Bold().TextColor(pal.Ink).SingleLine()
+		SectionEyebrow(c, pal, "灵感星云球", false)
 
 		if len(terms) == 0 {
-			ui.Text(c, "暂无灵感词条").
+			ui.Text(c, "记下几条想法后，这里会浮出你常说的词").
 				FontSize(FontMeta).TextColor(pal.InkSecondary).Padding(8, 0)
 			return
 		}
 
 		cx := stageW * 0.5
-		short := min(stageW, stageH)
-		sphereR := short * 0.48
-		// The card stays put. The spinning globe sits above the stage center,
-		// then drops 50 physical pixels (420dpi emulator) so the blank under
-		// the title is the measured 150px gap plus those 50px.
-		cy := stageH*0.5 - stageH*0.18
-		if minCy := sphereR*1.05 + 12; cy < minCy {
-			cy = minCy
-		}
-		cy += 50 * (160.0 / 420)
+		cy := stageH * 0.5
+		sphereR := min(stageW, stageH) * 0.46
 		hitR := sphereR * 1.15
 		hzLeft := cx - hitR
 		hzTop := cy - hitR
@@ -232,19 +217,21 @@ func (a *App) renderDashboardWordCloudGlobe(c *ui.Context, pal SurfacePalette) {
 			rawScale := float32(0.62) + float32(0.50)*depth
 			depthScale := globeScaleBucket(rawScale)
 
+			// Words on the far side fade to nothing instead of sitting as grey
+			// smudges behind the readable ones.
 			var opacity float32
 			switch {
-			case depth < 0.42:
-				opacity = 0.17 + 0.18*(depth/0.42)
+			case depth < 0.30:
+				opacity = 0
+			case depth < 0.50:
+				opacity = 0.22 * ((depth - 0.30) / 0.20)
 			case depth < 0.72:
-				opacity = 0.35 + 0.40*((depth-0.42)/0.30)
+				opacity = 0.22 + 0.58*((depth-0.50)/0.22)
 			default:
-				opacity = 0.75 + 0.25*((depth-0.72)/0.28)
+				opacity = 0.80 + 0.20*((depth-0.72)/0.28)
 			}
 			if opacity > 1 {
 				opacity = 1
-			} else if opacity < 0.14 {
-				opacity = 0.14
 			}
 
 			w := cm.BoxW * depthScale
@@ -398,22 +385,18 @@ func globeScaleBucket(k float32) float32 {
 	return float32(math.Exp2(n / 8.0))
 }
 
-func resolveGlobeWordColor(pal SurfacePalette, orbPal OrbColorSet, pt *globeProjectedTerm) ui.Color {
+// resolveGlobeWordColor keeps the globe to two inks: the strongest words in
+// cinnabar, the rest in ink of decreasing weight. Topic colours stay off the
+// globe so it reads as one quiet object.
+func resolveGlobeWordColor(pal SurfacePalette, _ OrbColorSet, pt *globeProjectedTerm) ui.Color {
 	var fg ui.Color
 	switch pt.Term.Tier {
 	case 0:
-		fg = orbPal.Rim
+		fg = ColorVermilion
 	case 1:
-		fg = orbPal.BadgeText.Mix(pal.InkSecondary, 0.28)
+		fg = pal.Ink
 	default:
 		fg = pal.InkSecondary
-	}
-	if z := pt.RotVec[2]; z < -0.08 {
-		mist := float32((-0.08 - z) / 0.92)
-		if mist > 1 {
-			mist = 1
-		}
-		fg = fg.Mix(pal.InkMuted, mist*0.48)
 	}
 	return fg.Alpha(pt.Opacity)
 }
