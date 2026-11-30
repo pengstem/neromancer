@@ -14,7 +14,7 @@
 
 ```bash
 cp .env.example .env
-# 在 .env 中填入 DEEPSEEK_API_KEY（也可启动后在右上角「DeepSeek 设置」中填写）
+# 在 .env 中填入 DEEPSEEK_API_KEY（也可启动后在思维宫殿右上角的「设置」中填写）
 
 go tool mygo doctor
 ```

@@ -24,6 +24,7 @@ main.go
 2. 核心业务写操作（捕捉、归并、孵化、导入导出）统一收敛在 `internal/service`；`internal/ui` 专注视图渲染与状态派发，不直接操作本地文件或拼装 `net/http` 请求。
 3. `internal/service` 保持对 `internal/ui` 的解耦（PNG 海报渲染通过 `ShareService.SetRasterizer` 回调注入）。
 4. 复用公共实现：颜色主题用 `ui.ColorsForTheme`，记忆球绘制用 `ui.DrawMemoryOrb`，场景摘要用 `domain.SceneContext.SummaryLine`。
+5. **只有一种分组：主题**。灵感的 `IdeaNode.Folder` 与时间线的 `TimelineAxis.Name` 按名字对齐（`domain.SameAxisName`），是同一个主题。主题列表、某个主题的时间线、改主题统一走 `OrganizeService.ListTopics` / `TopicMoments` / `MoveToTopic`（`internal/service/topics.go`），界面不要自己拼装。长记录（≥ `service.LongCaptureRunes`）保存后自动按话题切分，切分时把 `TopicNames()` 交给 AI 复用已有主题。
 
 ## 3. `mygo/ui` 与并发规范
 
@@ -31,6 +32,8 @@ main.go
 2. **耗时任务后台执行**：网络请求与系统弹窗统一放入 `a.RunAsync` 后台执行，完成后通过 `app.Dispatch` 回到主线程刷新状态。
 3. **动态列表固定 Key**：循环渲染的元素统一链式调用 `.Key("前缀_" + item.ID)`，保证滚动与点击状态稳定对应。
 4. **视图文件职责单一**：新增独立区域拆分为 `internal/ui/` 下的小文件，并配合 `ui.NewTester` 补充无头 UI 测试。
+
+5. **视觉令牌（暖纸手账）**：颜色、字号、圆角只用 `internal/ui/theme.go` 里的令牌；朱砂 `ColorVermilion` 是唯一强调色，主题色只用于小图标和主题圆点；栏目名用 `SectionEyebrow`，静态标签用 `QuietTagChip`，卡片用 `StyleSurfaceCard`。
 
 ## 4. DeepSeek API 与文案规范
 
