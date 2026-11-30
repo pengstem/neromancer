@@ -231,7 +231,7 @@ func (a *App) stepWorkbench(c *ui.Context) {
 }
 
 func (a *App) renderWorkbenchStage(c *ui.Context, pal SurfacePalette) {
-	stage := ui.Box(c).Key("workbench_stage").Grow(1).FillWidth().MinHeight(0).Margin(12, 16, 0, 16).
+	stage := ui.Box(c).Key("workbench_stage").Grow(1).AlignSelf(ui.Stretch).MinHeight(0).Margin(12, 16, 0, 16).
 		Radius(18).Clip().Background(pal.SoftPanel).Border(1, pal.Border)
 	stage.HandleInput(func(ev ui.InputEvent) bool {
 		switch ev.Kind {
