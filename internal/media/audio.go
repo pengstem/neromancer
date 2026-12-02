@@ -35,10 +35,9 @@ type Manager struct {
 	recAt     time.Time
 	nativeRec bool
 
-	player   *audio.Player
-	playKey  string
-	playPath string
-	onEnded  func()
+	player  *audio.Player
+	playKey string
+	onEnded func()
 }
 
 // NewManager creates a media manager rooted at audioDir and imageDir.
@@ -198,38 +197,72 @@ func (m *Manager) SetPlaybackEnded(fn func()) {
 	m.mu.Unlock()
 }
 
-// IsPlayingPath reports whether audioPath is the recording currently playing.
-// An empty path matches the demo chime used for seeded voice notes.
-func (m *Manager) IsPlayingPath(audioPath string) bool {
+// IsPlaying reports whether any recording is playing.
+func (m *Manager) IsPlaying() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.player != nil && m.player.Playing() && m.playKey == strings.TrimSpace(audioPath)
+	return m.player != nil && m.player.Playing()
 }
 
-// PlayAudio starts one playback of audioPath. Calling it again while that
-// same recording is already playing does not start a second voice.
+// PlaybackProgress returns the fraction played for the current recording.
+// An empty path matches the demo chime used for seeded voice notes.
+func (m *Manager) PlaybackProgress(audioPath string) (float64, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.player == nil || m.playKey != strings.TrimSpace(audioPath) || !m.player.Playing() {
+		return 0, false
+	}
+	if duration := m.player.Duration(); duration > 0 {
+		return float64(m.player.Position()) / float64(duration), true
+	}
+	return 0, true
+}
+
+// PlayAudio starts playback at the given fraction of audioPath, or seeks the
+// current player when the same recording is already playing.
 // If audioPath is empty, it plays a short demo chime.
-func (m *Manager) PlayAudio(audioPath string) error {
+func (m *Manager) PlayAudio(ctx context.Context, audioPath string, fraction float64) error {
 	key := strings.TrimSpace(audioPath)
+	m.mu.Lock()
+	if err := ctx.Err(); err != nil {
+		m.mu.Unlock()
+		return err
+	}
+	if m.player != nil && m.playKey == key && m.player.Playing() {
+		seekPlayer(m.player, fraction)
+		m.mu.Unlock()
+		return nil
+	}
 	target, err := m.resolvePlayPath(key)
+	m.mu.Unlock()
 	if err != nil {
 		return err
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.player != nil && m.player.Playing() && m.playKey == key {
-		return nil
-	}
-	m.stopLocked()
-	data, err := os.ReadFile(target)
+	file, err := os.Open(target)
 	if err != nil {
 		return fmt.Errorf("读取原始录音失败: %w", err)
 	}
-	snd, err := audio.DecodeSound(data)
+	defer file.Close()
+	decoder, _, err := audio.NewDecoder(file)
 	if err != nil {
 		return fmt.Errorf("解码录音失败: %w", err)
 	}
-	p := snd.Play()
+	snd, err := audio.ReadSound(decoder)
+	if err != nil {
+		return fmt.Errorf("解码录音失败: %w", err)
+	}
+	if snd.Duration() <= 0 {
+		return errors.New("这段录音没有可播放的内容")
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.stopLocked()
+	p := snd.NewPlayer()
+	seekPlayer(p, fraction)
 	p.OnEnd(func() {
 		m.mu.Lock()
 		current := m.player == p
@@ -237,7 +270,6 @@ func (m *Manager) PlayAudio(audioPath string) error {
 		if current {
 			m.player = nil
 			m.playKey = ""
-			m.playPath = ""
 			cb = m.onEnded
 		}
 		m.mu.Unlock()
@@ -247,8 +279,15 @@ func (m *Manager) PlayAudio(audioPath string) error {
 	})
 	m.player = p
 	m.playKey = key
-	m.playPath = target
+	p.Play()
 	return nil
+}
+
+func seekPlayer(p *audio.Player, fraction float64) {
+	duration := p.Duration()
+	// Stay just inside the file so Play doesn't restart from the beginning.
+	end := duration - min(time.Millisecond, duration)
+	p.Seek(min(time.Duration(float64(duration)*max(0, min(fraction, 1))), end))
 }
 
 // StopAudio stops the current recording playback. It is safe when nothing is playing.
@@ -264,7 +303,6 @@ func (m *Manager) stopLocked() {
 		m.player = nil
 	}
 	m.playKey = ""
-	m.playPath = ""
 }
 
 func (m *Manager) resolvePlayPath(key string) (string, error) {

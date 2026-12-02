@@ -154,6 +154,9 @@ type App struct {
 
 	// Decoded image cache for RawEvidence previews
 	imgCache map[string]ui.ImageSource
+	// Waveforms use immutable attachment paths as keys.
+	evidenceWaveforms   map[string]media.Waveform
+	cancelAudioPlayback context.CancelFunc
 
 	TimelineAxisID         string
 	TimelineSearchOpen     bool
@@ -210,6 +213,7 @@ func NewApp(deps Deps) (*App, error) {
 		EvCounts:           make(map[string]int),
 		Children:           make(map[string][]string),
 		imgCache:           make(map[string]ui.ImageSource),
+		evidenceWaveforms:  make(map[string]media.Waveform),
 		SettingsBaseURL:    deps.Config.DeepSeekBaseURL,
 		SettingsAPIKey:     deps.Config.DeepSeekAPIKey,
 		SettingsModel:      deps.Config.DeepSeekModel,
@@ -612,8 +616,12 @@ func (a *App) dismissBanner() {
 }
 
 func (a *App) stopPlaybackBanner() {
-	if !a.BannerPlayback {
+	if !a.BannerPlayback && a.cancelAudioPlayback == nil {
 		return
+	}
+	if a.cancelAudioPlayback != nil {
+		a.cancelAudioPlayback()
+		a.cancelAudioPlayback = nil
 	}
 	a.BannerPlayback = false
 	if a.Deps.Media != nil {
@@ -622,7 +630,7 @@ func (a *App) stopPlaybackBanner() {
 }
 
 func (a *App) finishPlaybackBanner() {
-	if !a.BannerPlayback {
+	if !a.BannerPlayback || a.cancelAudioPlayback != nil || a.Deps.Media.IsPlaying() {
 		return
 	}
 	a.BannerPlayback = false
