@@ -82,20 +82,6 @@ func (s *CaptureService) CaptureQuick(ctx context.Context, in QuickCaptureInput)
 		}
 	}
 
-	var aiWarning string
-	if managedAudio != "" && text == "" {
-		if s.ai != nil && s.ai.Configured() {
-			asr, err := s.ai.TranscribeAudio(ctx, managedAudio)
-			if err != nil {
-				aiWarning = err.Error()
-			} else if asr.Text != "" {
-				text = asr.Text
-			}
-		} else {
-			aiWarning = ai.ErrMissingAPIKey.Error()
-		}
-	}
-
 	if strings.TrimSpace(in.Scene.TimeOfDay) == "" {
 		in.Scene.TimeOfDay = timeOfDayLabel(now)
 	}
@@ -158,19 +144,18 @@ func (s *CaptureService) CaptureQuick(ctx context.Context, in QuickCaptureInput)
 		return nil, err
 	}
 
-	outcome := &CaptureOutcome{
-		Node:      node,
-		Evidence:  ev,
-		AIWarning: aiWarning,
-	}
-
-	if !in.AutoOrganize || !isProvisional {
+	outcome := &CaptureOutcome{Node: node, Evidence: ev}
+	if !in.AutoOrganize {
 		return outcome, nil
 	}
-	if s.ai == nil || !s.ai.Configured() {
-		if outcome.AIWarning == "" {
-			outcome.AIWarning = ai.ErrMissingAPIKey.Error()
-		}
+
+	ev, err = s.TranscribeEvidence(ctx, ev)
+	if err != nil {
+		outcome.AIWarning = err.Error()
+		return outcome, nil
+	}
+	outcome.Evidence = ev
+	if !isProvisional {
 		return outcome, nil
 	}
 
@@ -187,9 +172,58 @@ func (s *CaptureService) CaptureQuick(ctx context.Context, in QuickCaptureInput)
 	return outcome, nil
 }
 
+// TranscribeEvidence fills the transcript of a saved recording when it is missing.
+func (s *CaptureService) TranscribeEvidence(ctx context.Context, ev domain.RawEvidence) (domain.RawEvidence, error) {
+	saved, _, err := transcribeSavedEvidence(ctx, s.store, s.ai, ev)
+	return saved, err
+}
+
+func transcribeSavedEvidence(ctx context.Context, st *store.Store, client *ai.Client, ev domain.RawEvidence) (domain.RawEvidence, []domain.TranscriptChunk, error) {
+	if ev.AudioPath == "" || strings.TrimSpace(ev.RawText) != "" {
+		return ev, nil, nil
+	}
+
+	saved, err := st.GetEvidence(ev.ID)
+	if err != nil {
+		return ev, nil, err
+	}
+	if saved.AudioPath == "" || strings.TrimSpace(saved.RawText) != "" {
+		return saved, nil, nil
+	}
+	if client == nil || !client.Configured() {
+		return saved, nil, ai.ErrMissingAPIKey
+	}
+
+	chunks, duration, err := client.TranscribeChunks(ctx, saved.AudioPath)
+	if err != nil {
+		return saved, nil, err
+	}
+	transcript, _ := domain.JoinTranscript(chunks)
+	if err := st.FillEvidenceTranscript(saved.ID, transcript, duration); err != nil {
+		return saved, nil, err
+	}
+	updated, err := st.GetEvidence(saved.ID)
+	if err != nil {
+		return saved, nil, err
+	}
+	if updated.RawText != transcript {
+		// Another writer already filled the original text. Only use times for
+		// chunks from the transcript that is actually stored.
+		chunks = nil
+	}
+	return updated, chunks, nil
+}
+
 // OrganizeEvidenceIntoCatalog sends an evidence and current node digests to DeepSeek,
 // merging into a matching node (like the two Tulip notes) or enriching the newly created orb.
 func (s *CaptureService) OrganizeEvidenceIntoCatalog(ctx context.Context, ev domain.RawEvidence, currentNodeID string) (domain.IdeaNode, string, error) {
+	if s.ai == nil || !s.ai.Configured() {
+		return domain.IdeaNode{}, "", ai.ErrMissingAPIKey
+	}
+	ev, err := s.TranscribeEvidence(ctx, ev)
+	if err != nil {
+		return domain.IdeaNode{}, "", err
+	}
 	allNodes, err := s.store.ListNodes()
 	if err != nil {
 		return domain.IdeaNode{}, "", err
