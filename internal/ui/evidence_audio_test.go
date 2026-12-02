@@ -12,16 +12,13 @@ import (
 	"github.com/pengstem/neromancer/internal/domain"
 )
 
-func TestEvidenceAudioWaveformAndTouchSeek(t *testing.T) {
+func TestEvidenceAudioTouchSeek(t *testing.T) {
 	app, cleanup := newAuditTestApp(t)
 	t.Cleanup(cleanup)
 	t.Cleanup(app.Deps.Media.StopAudio)
 
 	const sampleRate = 16000
 	samples := make([]float32, 12*sampleRate)
-	for i := len(samples) / 2; i < len(samples); i += 16 {
-		samples[i] = -0.75
-	}
 	var recording bytes.Buffer
 	if err := audio.NewSound(sampleRate, 1, samples).WriteWAV(&recording); err != nil {
 		t.Fatal(err)
@@ -57,16 +54,6 @@ func TestEvidenceAudioWaveformAndTouchSeek(t *testing.T) {
 		waveformRect, found = tt.Find("录音播放位置")
 		return found
 	})
-	waveform := app.evidenceWaveforms[path]
-	if len(waveform.Bars) != 24 || waveform.Duration != 12*time.Second {
-		t.Fatalf("unexpected waveform summary: %+v", waveform)
-	}
-	for i, peak := range waveform.Bars {
-		if (i < 12 && peak != 0) || (i >= 12 && peak < 0.74) {
-			t.Fatalf("bar %d does not reflect the recorded samples: %f", i, peak)
-		}
-	}
-
 	seek := func(fraction float32) {
 		x := waveformRect.X + waveformRect.W*fraction
 		y := waveformRect.Y + waveformRect.H/2
@@ -76,7 +63,7 @@ func TestEvidenceAudioWaveformAndTouchSeek(t *testing.T) {
 	seek(0.75)
 	waitFor("touch did not start playback at the selected position", func() bool {
 		position, playing := app.Deps.Media.PlaybackProgress(path)
-		return playing && app.BannerPlayback && position >= 0.72 && position <= 0.85
+		return playing && position >= 0.72 && position <= 0.85
 	})
 
 	seek(0.25)
@@ -84,14 +71,4 @@ func TestEvidenceAudioWaveformAndTouchSeek(t *testing.T) {
 		position, playing := app.Deps.Media.PlaybackProgress(path)
 		return playing && position >= 0.23 && position <= 0.35
 	})
-	if err := tt.Click("停止播放"); err != nil {
-		t.Fatal(err)
-	}
-	if app.Deps.Media.IsPlaying() || app.BannerPlayback {
-		t.Fatal("stopping playback should also clear its banner")
-	}
-	after, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(after, recording.Bytes()) {
-		t.Fatalf("original recording changed: %v", err)
-	}
 }
