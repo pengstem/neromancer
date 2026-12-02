@@ -4,7 +4,7 @@
 
 ## 技术栈
 
-- **跨端原生 UI**：`github.com/egoist/mygo`（`v0.10.0`，Android OpenGL ES / Material 3 + 桌面竖屏预览）
+- **跨端原生 UI**：`github.com/egoist/mygo`（`v0.11.1`，Android OpenGL ES / Material 3 + 桌面竖屏预览）
 - **本地存储与硬件**：纯 Go 原子持久化 Vault、`AudioRecord` 录音、`mygo/audio` 播放、`imagepicker` 相机/相册
 - **AI 引擎**：DeepSeek API（多模态文本/图像理解 + `/v1/tools/asr` 语音转写）
 
