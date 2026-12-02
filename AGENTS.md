@@ -2,6 +2,8 @@
 
 ## 1. 产品原则
 
+Neromancer 是面向 Android 和 iOS 的移动端 App。功能规划、交互设计和依赖升级评估只考虑移动端体验。桌面环境用于开发预览、调试和测试。
+
 1. **少阻力记录（Zero-Friction Capture）**：让用户在 1~2 次点击内随手记下语音、图文或短句，先毫秒级存入本地，再由 AI 在后台自动归类整理。
 2. **启发式陪伴（Beyond Mediocrity）**：保留用户原始闪念的锋芒与个性，默认提供像朋友聊天一样的口语化摘要与启发式追问，并在用户点击「AI 帮忙」时按需生成可执行方案。
 3. **原始记录原样留存（Authentic Raw Evidence）**：AI 归并多条同源碎片时，通过更新 `IdeaNode` 与 `RawEvidence.NodeID` 建立关联，始终完整保留 `RawEvidences` 中的 `RawText`、`AudioPath`、`ImagePath`、`Scene` 与 `CapturedAt`，让灵感随时可回溯最初的原话、录音、图片与场景。
