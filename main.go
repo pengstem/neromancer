@@ -17,6 +17,7 @@ import (
 )
 
 func main() {
+	mygo.SetOrientations(mygo.OrientationPortrait)
 	cfg := config.Load(".env")
 
 	var st *store.Store

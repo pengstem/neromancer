@@ -2,9 +2,12 @@
   "name": "Neromancer",
   "slug": "neromancer",
   "identifier": "run.neromancer.app",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "icon": "resources/icon.png",
   "urlSchemes": ["neromancer"],
+  "ios": {
+    "orientations": ["portrait"]
+  },
   "android": {
     "minSdk": 26,
     "permissions": ["RECORD_AUDIO"],
