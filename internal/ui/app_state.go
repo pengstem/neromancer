@@ -59,7 +59,6 @@ type App struct {
 	mu       sync.Mutex
 	pending  []func()
 	MainWin  *mygo.Window
-	FloatWin *mygo.Window
 	Services ui.Services
 
 	// Navigation & Appearance state
@@ -131,11 +130,10 @@ type App struct {
 	CaptureRecallHits  []domain.RecallMatch
 	AppendEvidenceText string
 
-	// Floating Orb state (desktop window + in-app quick pill)
+	// In-app quick capture state
 	FloatExpanded  bool
 	FloatQuickText string
 	FloatOnToggle  func()
-	WidgetHidden   bool
 
 	// Share state
 	ShareNodeID      string
@@ -504,9 +502,6 @@ func (a *App) Dispatch(fn func()) {
 		svc := a.Services
 		a.mu.Unlock()
 		svc.Invalidate()
-	}
-	if a.FloatWin != nil {
-		a.FloatWin.Invalidate()
 	}
 }
 
