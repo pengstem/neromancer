@@ -2,7 +2,7 @@
   "name": "Neromancer",
   "slug": "neromancer",
   "identifier": "run.neromancer.app",
-  "version": "0.17.1",
+  "version": "0.17.2",
   "icon": "resources/icon.png",
   "urlSchemes": ["neromancer"],
   "ios": {

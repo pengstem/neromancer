@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -34,7 +35,7 @@ func TestSpaceDeckPullDownOpensArchiveAndShowsBothFloors(t *testing.T) {
 	tt.Frame()
 
 	// Mid-pull: WeChat "second floor" connected transition — both floors visibly move together.
-	if !tt.HasText("思维宫殿") || !tt.HasText("AI 灵感画像") {
+	if _, ok := tt.Find("回到主页看板"); !ok || !tt.HasText("AI 灵感画像") {
 		t.Fatalf("expected both Mind Palace and Dashboard floors mounted mid-pull, texts=%v", tt.Texts())
 	}
 	if !tt.HasText("松手打开思维宫殿") {
@@ -50,6 +51,11 @@ func TestSpaceDeckPullDownOpensArchiveAndShowsBothFloors(t *testing.T) {
 
 	if app.ActiveSpace != SpaceArchive {
 		t.Fatalf("expected SpaceArchive after downward pull past threshold, got %v", app.ActiveSpace)
+	}
+	for _, label := range []string{"思维宫殿", strconv.Itoa(len(app.Nodes))} {
+		if countExactText(tt.Texts(), label) > 0 {
+			t.Fatalf("unexpected archive header text %q after pulling down", label)
+		}
 	}
 	backRect, ok := tt.Find("回到主页看板")
 	if !ok {
@@ -117,7 +123,7 @@ func TestSpaceDeckPushUpFromArchiveBottomHandleReturnsHome(t *testing.T) {
 	tt.Advance(20 * time.Millisecond)
 	tt.Frame()
 
-	if !tt.HasText("AI 灵感画像") || !tt.HasText("思维宫殿") {
+	if _, ok := tt.Find("回到主页看板"); !ok || !tt.HasText("AI 灵感画像") {
 		t.Fatalf("expected both floors visible while pushing Mind Palace upward, texts=%v", tt.Texts())
 	}
 	if !tt.HasText("松手回到主页看板") {

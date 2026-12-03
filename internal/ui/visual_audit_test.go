@@ -286,8 +286,8 @@ func TestVisualAuditAndAntiSlopScreenshots(t *testing.T) {
 	if app.ActiveSpace != SpaceArchive || app.ArchiveMode != ArchiveCards {
 		t.Fatalf("expected SpaceArchive/ArchiveCards, got space=%v mode=%v", app.ActiveSpace, app.ArchiveMode)
 	}
-	if !tt.HasText("思维宫殿") || !tt.HasText("用一个蓝色花瓶养一株郁金香") {
-		t.Fatalf("mind palace cards missing expected labels, texts=%v", tt.Texts())
+	if !tt.HasText("用一个蓝色花瓶养一株郁金香") {
+		t.Fatalf("mind palace missing expected card, texts=%v", tt.Texts())
 	}
 	if _, ok := tt.Find("随手记一笔"); !ok {
 		t.Fatalf("expected quick-add capture trigger \"随手记一笔\" in Mind Palace header")

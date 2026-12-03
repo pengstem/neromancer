@@ -311,7 +311,7 @@ func TestGlobeWordCloudDirectArchiveFilterCoversConceptsAndTags(t *testing.T) {
 		if app.SearchQuery != conceptWord || app.ActiveTag != "" {
 			t.Fatalf("expected SearchQuery=%q ActiveTag=\"\", got query=%q tag=%q", conceptWord, app.SearchQuery, app.ActiveTag)
 		}
-		if !tt.HasText("思维宫殿") || tt.HasText("看相关档案") {
+		if _, ok := tt.Find("搜索想法"); !ok || tt.HasText("看相关档案") {
 			t.Fatalf("expected Mind Palace view without homepage focus popup, texts=%v", tt.Texts())
 		}
 	}

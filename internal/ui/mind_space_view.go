@@ -64,49 +64,27 @@ func (a *App) renderArchiveHeader(c *ui.Context, pal SurfacePalette, phone bool)
 		padX = 18
 	}
 
-	portalGlow := a.mindPalacePortalPulse(c)
-	countBg := pal.Card
-	countBorder := pal.Border.Alpha(0.65)
-	countFg := pal.InkSecondary
-	if portalGlow > 0.005 {
-		countBg = lerpColor(countBg, ColorVermilion.Alpha(0.12), portalGlow)
-		countBorder = lerpColor(countBorder, ColorVermilion.Alpha(0.55), portalGlow)
-		countFg = lerpColor(countFg, ColorVermilion, portalGlow*0.9)
-	}
+	ui.Row(c).FillWidth().Padding(12, padX, 8, padX).Gap(6).
+		Justify(ui.End).AlignItems(ui.Center).Background(pal.Canvas).Children(func() {
+		if GhostIconAction(c, "archive_search_btn", IconSearch, "搜索宫殿", a.ArchiveSearchOpen).
+			Tooltip("搜索宫殿").Clicked() {
+			mygo.Haptics.Selection()
+			a.ArchiveSearchOpen = !a.ArchiveSearchOpen
+		}
 
-	ui.Row(c).FillWidth().Padding(12, padX, 8, padX).Gap(8).AlignItems(ui.Center).Background(pal.Canvas).Children(func() {
-		ui.Row(c).Gap(7).AlignItems(ui.Center).Shrink(1).MinWidth(0).Children(func() {
-			ui.Text(c, "思维宫殿").FontSize(FontTitle).Bold().TextColor(pal.Ink).SingleLine()
-			ui.Textf(c, "%d", len(a.Nodes)).FontSize(FontCaption).FontWeight(600).
-				FontFeatures("tnum").Padding(2, 7).Radius(RadiusPill).
-				Background(countBg).Border(1, countBorder).
-				Scale(1.0+0.08*portalGlow, 1.0+0.08*portalGlow).
-				TextColor(countFg).SingleLine()
-		})
+		if GhostIconAction(c, "archive_import_btn", IconUpload, "导入备份", false).
+			Tooltip("导入备份").Clicked() {
+			mygo.Haptics.Light()
+			a.importCapsuleAsync()
+		}
 
-		ui.Spacer(c).Grow(1)
-
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
-			if GhostIconAction(c, "archive_search_btn", IconSearch, "搜索宫殿", a.ArchiveSearchOpen).
-				Tooltip("搜索宫殿").Clicked() {
-				mygo.Haptics.Selection()
-				a.ArchiveSearchOpen = !a.ArchiveSearchOpen
-			}
-
-			if GhostIconAction(c, "archive_import_btn", IconUpload, "导入备份", false).
-				Tooltip("导入备份").Clicked() {
-				mygo.Haptics.Light()
-				a.importCapsuleAsync()
-			}
-
-			addBtn := GhostIconAction(c, "archive_quick_add_btn", IconPlus, "随手记一笔", false).
-				Bind(&a.ArchiveAddHandle).Tooltip("随手记一笔")
-			if addBtn.Clicked() {
-				mygo.Haptics.Light()
-				a.closeOrbDials()
-				a.openCaptureModal(1, a.ArchiveAddHandle.Bounds(c))
-			}
-		})
+		addBtn := GhostIconAction(c, "archive_quick_add_btn", IconPlus, "随手记一笔", false).
+			Bind(&a.ArchiveAddHandle).Tooltip("随手记一笔")
+		if addBtn.Clicked() {
+			mygo.Haptics.Light()
+			a.closeOrbDials()
+			a.openCaptureModal(1, a.ArchiveAddHandle.Bounds(c))
+		}
 	})
 }
 
