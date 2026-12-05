@@ -11,7 +11,10 @@ const (
 	workbenchAnimation workbenchMode = iota
 	workbenchPlane
 	workbenchModel
+	workbenchRedBlack
 )
+
+const redBlackSamplePrompt = "用带数字的圆点和箭头演示红黑树的左左插入。先画 10 是黑根、5 是红色左孩子；再把红色 3 插到 5 左下；把 5 染黑、10 染红；最后绕 10 右旋，得到黑根 5 和红色孩子 3、10。"
 
 func (a *App) renderWorkbenchModes(c *ui.Context, pal SurfacePalette) {
 	ui.Row(c).FillWidth().Padding(10, 16, 0, 16).Gap(8).Children(func() {
@@ -22,6 +25,7 @@ func (a *App) renderWorkbenchModes(c *ui.Context, pal SurfacePalette) {
 			{workbenchPlane, "wb_plane", "平面"},
 			{workbenchAnimation, "wb_animation", "动画"},
 			{workbenchModel, "wb_model", "3D"},
+			{workbenchRedBlack, "wb_red_black", "红黑树样片"},
 		} {
 			if workbenchTextButton(c, tab.key, tab.label, a.workbenchMode == tab.mode, pal).Clicked() {
 				a.selectWorkbenchMode(tab.mode)
@@ -57,8 +61,11 @@ func (a *App) openWorkbenchWeb() {
 		return
 	}
 	url := "/index.html#sketch"
-	if a.workbenchMode == workbenchModel {
+	switch a.workbenchMode {
+	case workbenchModel:
 		url = "/index.html#model"
+	case workbenchRedBlack:
+		url = "/samples/red-black-tree.html"
 	}
 	view, err := a.MainWin.NewWebView(mygo.WebViewOptions{
 		URL:  url,
@@ -82,6 +89,17 @@ func (a *App) renderWorkbenchWeb(c *ui.Context, pal SurfacePalette, bottom float
 				a.openWorkbenchWeb()
 			}
 		})
+	}
+	if a.workbenchMode == workbenchRedBlack {
+		ui.Column(c).FillWidth().Padding(8, 16, 10+bottom, 16).Gap(8).Children(func() {
+			ui.Text(c, "DeepSeek 编排 · Manim 渲染 · 可离线观看").FontSize(FontMeta).TextColor(pal.InkSecondary)
+			if workbenchTextButton(c, "wb_try_red_black", "试做插入动画", true, pal).Disabled(a.WorkbenchBusy).Clicked() {
+				a.selectWorkbenchMode(workbenchAnimation)
+				a.newWorkbenchAnimation()
+				a.WorkbenchDraft = redBlackSamplePrompt
+			}
+		})
+		return
 	}
 	message := "Excalidraw · 草稿存在本机，重要作品请从菜单导出。"
 	if a.workbenchMode == workbenchModel {

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>红黑树样片</title>
+<style>
+  html,body { margin:0; height:100%; background:#faf7f2; color:#302a24; font:14px system-ui,sans-serif; }
+  main { min-height:100%; display:grid; align-content:center; justify-items:center; gap:12px; }
+  video { width:100%; max-width:854px; max-height:72vh; background:#faf7f2; }
+  p { margin:0; padding:0 12px; text-align:center; }
+</style>
+<main>
+  <video controls playsinline preload="metadata" aria-label="红黑树：插入、删除、左旋"></video>
+  <p id="note" role="status">插入、删除、左旋 · 约 22 秒 · 无声</p>
+</main>
+<script>
+  // Play a small bundled clip as a blob so seeking does not depend on the
+  // platform WebView forwarding HTTP range requests to the app protocol.
+  const video = document.querySelector('video');
+  const note = document.querySelector('#note');
+  const fail = () => { note.textContent = '这个网页组件没能播放样片。'; };
+  video.addEventListener('error', fail);
+  fetch('./red-black-tree.mp4').then(response => {
+    if (!response.ok) throw new Error('sample unavailable');
+    return response.blob();
+  }).then(blob => { video.src = URL.createObjectURL(blob); }).catch(fail);
+</script>
+</html>

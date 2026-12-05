@@ -56,6 +56,31 @@ func TestWorkbenchSwitchesToolsWithoutLosingAnimation(t *testing.T) {
 	}
 }
 
+func TestWorkbenchRedBlackSampleStartsEditableDraft(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := NewApp(newOnboardingTestDeps(t, st, "https://api.example.com", "test-key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.openWorkbench()
+	tt := newFastTester(app.RootView, 360, 720)
+	settleAudit(tt)
+	if err := tt.Click("红黑树样片"); err != nil {
+		t.Fatal(err)
+	}
+	settleAudit(tt)
+	if err := tt.Click("试做插入动画"); err != nil {
+		t.Fatal(err)
+	}
+	settleAudit(tt)
+	if app.workbenchMode != workbenchAnimation || app.WorkbenchDraft != redBlackSamplePrompt || app.WorkbenchBusy {
+		t.Fatal("sample should open an editable draft without submitting it")
+	}
+}
+
 func TestWorkbenchReviseShowsADifferentVase(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {
