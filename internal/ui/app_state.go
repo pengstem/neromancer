@@ -172,6 +172,9 @@ type App struct {
 	TimelineTitlePtrs      map[string]*string
 	TimelineDialHandle     ui.Handle
 
+	workbenchMode        workbenchMode
+	workbenchWeb         *mygo.WebView
+	workbenchWebError    string
 	WorkbenchOpen        bool
 	WorkbenchFull        bool
 	WorkbenchBusy        bool

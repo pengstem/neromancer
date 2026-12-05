@@ -23,6 +23,38 @@ func TestWorkbenchDialSitsLeftOfTheTimeline(t *testing.T) {
 	}
 }
 
+func TestWorkbenchSwitchesToolsWithoutLosingAnimation(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := NewApp(newOnboardingTestDeps(t, st, "https://api.deepseek.com", "sk-test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.openWorkbench()
+	app.WorkbenchDraft = "排列"
+	app.WorkbenchPlaying = true
+	tt := newFastTester(app.RootView, 412, 892)
+	settleAudit(tt)
+	for _, tab := range []struct{ name, text string }{
+		{"平面", "Excalidraw · 草稿存在本机，重要作品请从菜单导出。"},
+		{"3D", "混元生 3D 尚未接入，当前只能预览内置样例。"},
+		{"动画", "说一句想看的"},
+	} {
+		if err := tt.Click(tab.name); err != nil {
+			t.Fatal(err)
+		}
+		settleAudit(tt)
+		if !tt.HasText(tab.text) {
+			t.Fatalf("%s: missing %q; texts=%v", tab.name, tab.text, tt.Texts())
+		}
+	}
+	if app.WorkbenchDraft != "排列" || app.WorkbenchPlaying {
+		t.Fatal("switching tools should keep the animation draft and pause playback")
+	}
+}
+
 func TestWorkbenchReviseShowsADifferentVase(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Neromancer 工作台</title>
+  <link rel="icon" href="data:,">
+  <style>
+    html, body, #root { margin: 0; height: 100%; }
+    body { background: #faf7f2; color: #292521; font: 14px system-ui, sans-serif; }
+    .viewer { height: 100%; display: flex; flex-direction: column; }
+    .stage { flex: 1; min-height: 0; position: relative; }
+    canvas { display: block; touch-action: none; }
+    .tools { padding: 10px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    button { font: inherit; padding: 6px 10px; }
+    #notice:not(:empty) { position: fixed; bottom: 6px; left: 8px; z-index: 100; background: #faf7f2; padding: 6px; pointer-events: none; }
+  </style>
+  <script type="module" crossorigin src="./assets/index-Ds37m0YF.js"></script>
+</head>
+<body><div id="root"></div><div id="notice" role="status"></div></body>
+</html>

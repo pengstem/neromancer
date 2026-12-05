@@ -14,9 +14,11 @@ import (
 	"github.com/pengstem/neromancer/internal/service"
 	"github.com/pengstem/neromancer/internal/store"
 	appui "github.com/pengstem/neromancer/internal/ui"
+	"github.com/pengstem/neromancer/internal/workbenchweb"
 )
 
 func main() {
+	mygo.SetFrontend(workbenchweb.Frontend())
 	cfg := config.Load(".env")
 
 	var st *store.Store

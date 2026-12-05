@@ -33,6 +33,9 @@ func (a *App) openWorkbench() {
 	a.closeOrbDials()
 	a.closeTimeline()
 	a.WorkbenchOpen = true
+	if a.workbenchMode != workbenchAnimation && a.workbenchWeb == nil {
+		a.openWorkbenchWeb()
+	}
 	if a.WorkbenchZoom < 0.6 {
 		a.WorkbenchZoom = 1
 	}
@@ -49,6 +52,7 @@ func (a *App) closeWorkbench() {
 	a.WorkbenchOpen = false
 	a.WorkbenchFull = false
 	a.WorkbenchPlaying = false
+	a.closeWorkbenchWeb()
 	if a.workbenchStop != nil {
 		a.workbenchStop()
 	}
@@ -176,7 +180,7 @@ func (a *App) renderWorkbench(c *ui.Context) {
 		if !a.WorkbenchFull {
 			ui.Row(c).FillWidth().Padding(top+12, 16, 0, 16).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Text(c, "工作台").FontSize(FontTitle).Bold().TextColor(pal.Ink).Grow(1)
-				if GhostIconAction(c, "workbench_full", IconImage, "全屏看", false).Clicked() {
+				if a.workbenchMode == workbenchAnimation && GhostIconAction(c, "workbench_full", IconImage, "全屏看", false).Clicked() {
 					a.WorkbenchFull = true
 				}
 				if GhostIconAction(c, "workbench_close", IconClose, "离开工作台", false).Clicked() {
@@ -184,6 +188,13 @@ func (a *App) renderWorkbench(c *ui.Context) {
 					a.closeWorkbench()
 				}
 			})
+		}
+		if !a.WorkbenchFull {
+			a.renderWorkbenchModes(c, pal)
+		}
+		if a.workbenchMode != workbenchAnimation {
+			a.renderWorkbenchWeb(c, pal, bottom)
+			return
 		}
 		a.renderWorkbenchStage(c, pal)
 		if a.WorkbenchFull {
@@ -279,7 +290,7 @@ func (a *App) renderWorkbenchPicture(c *ui.Context, pal SurfacePalette) {
 	}
 	look, ok := a.WorkbenchArtifact.CurrentVersion()
 	if !ok {
-		a.renderWorkbenchMessage(c, pal, "说一句想看的", "可以说花瓶，或者排列")
+		a.renderWorkbenchMessage(c, pal, "说一句想看的", "可以说排列，或者空洞卷积")
 		return
 	}
 	if look.Kind == domain.VisualSketch {
@@ -526,7 +537,7 @@ func (a *App) renderWorkbenchPrompt(c *ui.Context, pal SurfacePalette, bottom fl
 					}
 				}
 			})
-			ui.Text(c, "现在是样稿。花瓶和排列是准备好的，改一句会换成另一张。").
+			ui.Text(c, "现在是样稿。试试「排列」或「空洞卷积」。").
 				FontSize(12).TextColor(pal.InkMuted)
 		}
 	})

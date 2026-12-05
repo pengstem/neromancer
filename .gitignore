@@ -1,6 +1,7 @@
 # Binaries & build outputs
 bin/
 dist/
+internal/workbenchweb/node_modules/
 *.exe
 *.dll
 *.so

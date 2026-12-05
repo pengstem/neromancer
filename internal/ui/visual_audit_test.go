@@ -999,6 +999,10 @@ func TestDashboardInlineSynthesis(t *testing.T) {
 		t.Fatalf("expected 灵感串联 in Dashboard body below top header, got headerY=%.1f synthY=%.1f", portalRect.Y, synthTitleRect.Y)
 	}
 
+	// The larger inspiration globe pushes the synthesis controls below the fold.
+	tt.Scroll(220, 760, 0, 400)
+	settleAudit(tt)
+
 	// Paging 1 / 2 (newest first) -> 2 / 2 -> 1 / 2
 	if !tt.HasText("1 / 2") || !tt.HasText("第二条串联：阳台微风 × 雨夜采样") {
 		t.Fatalf("expected page 1 / 2 newest insight initially, texts=%v", tt.Texts())

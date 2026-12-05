@@ -1,0 +1,90 @@
+package ui
+
+import (
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+)
+
+type workbenchMode int
+
+const (
+	workbenchAnimation workbenchMode = iota
+	workbenchPlane
+	workbenchModel
+)
+
+func (a *App) renderWorkbenchModes(c *ui.Context, pal SurfacePalette) {
+	ui.Row(c).FillWidth().Padding(10, 16, 0, 16).Gap(8).Children(func() {
+		for _, tab := range []struct {
+			mode       workbenchMode
+			key, label string
+		}{
+			{workbenchPlane, "wb_plane", "平面"},
+			{workbenchAnimation, "wb_animation", "动画"},
+			{workbenchModel, "wb_model", "3D"},
+		} {
+			if workbenchTextButton(c, tab.key, tab.label, a.workbenchMode == tab.mode, pal).Clicked() {
+				a.selectWorkbenchMode(tab.mode)
+			}
+		}
+	})
+}
+
+func (a *App) selectWorkbenchMode(mode workbenchMode) {
+	if mode == a.workbenchMode {
+		return
+	}
+	a.WorkbenchPlaying = false
+	a.closeWorkbenchWeb()
+	a.workbenchMode = mode
+	if mode != workbenchAnimation {
+		a.openWorkbenchWeb()
+	}
+}
+
+func (a *App) closeWorkbenchWeb() {
+	if a.workbenchWeb != nil {
+		a.workbenchWeb.Destroy()
+		a.workbenchWeb = nil
+	}
+	a.workbenchWebError = ""
+}
+
+func (a *App) openWorkbenchWeb() {
+	if a.MainWin == nil {
+		a.workbenchWebError = "当前窗口打不开这个工具。"
+		return
+	}
+	url := "/index.html#sketch"
+	if a.workbenchMode == workbenchModel {
+		url = "/index.html#model"
+	}
+	view, err := a.MainWin.NewWebView(mygo.WebViewOptions{
+		URL:  url,
+		Page: mygo.PageOptions{Untrusted: true},
+	})
+	if err != nil {
+		a.workbenchWebError = "这个工具没打开，可能缺少系统网页组件。"
+		return
+	}
+	a.workbenchWeb = view
+	a.workbenchWebError = ""
+}
+
+func (a *App) renderWorkbenchWeb(c *ui.Context, pal SurfacePalette, bottom float32) {
+	if a.workbenchWeb != nil {
+		ui.WebView(c, a.workbenchWeb).Key("workbench_web").FillWidth().Grow(1).MinHeight(0).Margin(10, 0, 0, 0)
+	} else {
+		ui.Column(c).FillWidth().Grow(1).Gap(10).Center().Children(func() {
+			ui.Text(c, a.workbenchWebError).TextColor(pal.InkSecondary)
+			if workbenchTextButton(c, "wb_web_retry", "重试", false, pal).Clicked() {
+				a.openWorkbenchWeb()
+			}
+		})
+	}
+	message := "Excalidraw · 草稿存在本机，重要作品请从菜单导出。"
+	if a.workbenchMode == workbenchModel {
+		message = "混元生 3D 尚未接入，当前只能预览内置样例。"
+	}
+	ui.Text(c, message).Padding(8, 16, 10+bottom, 16).FontSize(FontMeta).TextColor(pal.InkSecondary)
+}
