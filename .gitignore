@@ -11,6 +11,7 @@ internal/workbenchweb/node_modules/
 
 # Local environment & runtime data
 .env
+internal/config/zz_local_android.go
 data/
 *.db
 *.db-wal

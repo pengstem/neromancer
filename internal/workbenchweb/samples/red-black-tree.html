@@ -8,6 +8,12 @@
   main { min-height:100%; display:grid; align-content:center; justify-items:center; gap:12px; }
   video { width:100%; max-width:854px; max-height:72vh; background:#faf7f2; }
   p { margin:0; padding:0 12px; text-align:center; }
+  @media (orientation: landscape) and (max-height: 480px) {
+    main { height:100%; grid-template-rows:minmax(0,1fr); position:relative; }
+    video { height:100%; max-height:none; object-fit:contain; }
+    p { position:absolute; bottom:4px; background:#faf7f2; }
+    p:not(.error) { display:none; }
+  }
 </style>
 <main>
   <video controls playsinline preload="metadata" aria-label="红黑树：插入、删除、左旋"></video>
@@ -18,7 +24,7 @@
   // platform WebView forwarding HTTP range requests to the app protocol.
   const video = document.querySelector('video');
   const note = document.querySelector('#note');
-  const fail = () => { note.textContent = '这个网页组件没能播放样片。'; };
+  const fail = () => { note.textContent = '这个网页组件没能播放样片。'; note.classList.add('error'); };
   video.addEventListener('error', fail);
   fetch('./red-black-tree.mp4').then(response => {
     if (!response.ok) throw new Error('sample unavailable');

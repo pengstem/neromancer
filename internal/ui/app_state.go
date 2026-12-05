@@ -173,34 +173,35 @@ type App struct {
 	TimelineTitlePtrs      map[string]*string
 	TimelineDialHandle     ui.Handle
 
-	workbenchMode          workbenchMode
-	workbenchWeb           *mygo.WebView
-	workbenchWebError      string
-	workbenchLibraryOpen   bool
-	workbenchLibrary       []domain.VisualArtifact
-	workbenchLibraryNote   string
-	workbenchNeedsSettings bool
-	WorkbenchOpen          bool
-	WorkbenchFull          bool
-	WorkbenchBusy          bool
-	WorkbenchPlaying       bool
-	WorkbenchDraft         string
-	WorkbenchNote          string
-	WorkbenchStatus        domain.VisualStatus
-	WorkbenchArtifact      domain.VisualArtifact
-	WorkbenchFrame         int
-	WorkbenchZoom          float32
-	WorkbenchPanX          float32
-	WorkbenchPanY          float32
-	WorkbenchDialHandle    ui.Handle
-	workbenchGen           int
-	workbenchStop          context.CancelFunc
-	workbenchTick          time.Time
-	workbenchMotion        bool
-	workbenchDrag          bool
-	manimVideo             manimVideoState
-	workbenchLastX         float32
-	workbenchLastY         float32
+	workbenchMode            workbenchMode
+	workbenchWeb             *mygo.WebView
+	workbenchWebError        string
+	workbenchLibraryOpen     bool
+	workbenchLibrary         []domain.VisualArtifact
+	workbenchLibraryNote     string
+	workbenchNeedsSettings   bool
+	WorkbenchOpen            bool
+	WorkbenchFull            bool
+	workbenchLandscapeLocked bool
+	WorkbenchBusy            bool
+	WorkbenchPlaying         bool
+	WorkbenchDraft           string
+	WorkbenchNote            string
+	WorkbenchStatus          domain.VisualStatus
+	WorkbenchArtifact        domain.VisualArtifact
+	WorkbenchFrame           int
+	WorkbenchZoom            float32
+	WorkbenchPanX            float32
+	WorkbenchPanY            float32
+	WorkbenchDialHandle      ui.Handle
+	workbenchGen             int
+	workbenchStop            context.CancelFunc
+	workbenchTick            time.Time
+	workbenchMotion          bool
+	workbenchDrag            bool
+	manimVideo               manimVideoState
+	workbenchLastX           float32
+	workbenchLastY           float32
 }
 
 // NewApp constructs the reactive App state using Android Material mobile styling.

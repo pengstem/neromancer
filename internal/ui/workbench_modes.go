@@ -79,7 +79,7 @@ func (a *App) openWorkbenchWeb() {
 	a.workbenchWebError = ""
 }
 
-func (a *App) renderWorkbenchWeb(c *ui.Context, pal SurfacePalette, bottom float32) {
+func (a *App) renderWorkbenchWebPane(c *ui.Context, pal SurfacePalette) {
 	if a.workbenchWeb != nil {
 		ui.WebView(c, a.workbenchWeb).Key("workbench_web").FillWidth().Grow(1).MinHeight(0).Margin(10, 0, 0, 0)
 	} else {
@@ -90,14 +90,14 @@ func (a *App) renderWorkbenchWeb(c *ui.Context, pal SurfacePalette, bottom float
 			}
 		})
 	}
+}
+
+func (a *App) renderWorkbenchWeb(c *ui.Context, pal SurfacePalette, bottom float32) {
+	a.renderWorkbenchWebPane(c, pal)
 	if a.workbenchMode == workbenchRedBlack {
 		ui.Column(c).FillWidth().Padding(8, 16, 10+bottom, 16).Gap(8).Children(func() {
 			ui.Text(c, "DeepSeek 编排 · Manim 渲染 · 可离线观看").FontSize(FontMeta).TextColor(pal.InkSecondary)
-			if workbenchTextButton(c, "wb_try_red_black", "试做插入动画", true, pal).Disabled(a.WorkbenchBusy).Clicked() {
-				a.selectWorkbenchMode(workbenchAnimation)
-				a.newWorkbenchAnimation()
-				a.WorkbenchDraft = redBlackSamplePrompt
-			}
+			a.renderTryRedBlack(c, pal)
 		})
 		return
 	}
@@ -106,4 +106,25 @@ func (a *App) renderWorkbenchWeb(c *ui.Context, pal SurfacePalette, bottom float
 		message = "混元生 3D 尚未接入，当前只能预览内置样例。"
 	}
 	ui.Text(c, message).Padding(8, 16, 10+bottom, 16).FontSize(FontMeta).TextColor(pal.InkSecondary)
+}
+
+func (a *App) renderRedBlackPresentation(c *ui.Context, pal SurfacePalette, top, right, bottom, left float32) {
+	ui.Column(c).Fill().Padding(top, right, bottom, left).Children(func() {
+		a.renderWorkbenchWebPane(c, pal)
+		ui.Row(c).FillWidth().Padding(4, 12, 4, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+			if workbenchTextButton(c, "wb_exit_red_black", "返回动画", false, pal).Clicked() {
+				a.selectWorkbenchMode(workbenchAnimation)
+			}
+			ui.Box(c).Grow(1)
+			a.renderTryRedBlack(c, pal)
+		})
+	})
+}
+
+func (a *App) renderTryRedBlack(c *ui.Context, pal SurfacePalette) {
+	if workbenchTextButton(c, "wb_try_red_black", "试做插入动画", true, pal).Disabled(a.WorkbenchBusy).Clicked() {
+		a.selectWorkbenchMode(workbenchAnimation)
+		a.newWorkbenchAnimation()
+		a.WorkbenchDraft = redBlackSamplePrompt
+	}
 }

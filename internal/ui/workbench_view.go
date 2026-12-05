@@ -26,12 +26,28 @@ func hitWorkbenchDial(localX, localY float32) bool {
 }
 
 func (a *App) renderWorkbench(c *ui.Context) {
+	defer a.syncWorkbenchOrientation()
 	if !a.WorkbenchOpen {
 		return
 	}
 	pal := a.Palette()
-	top, _, bottom, _ := c.SafeArea()
-	ui.Column(c).Key("workbench_page").Absolute().Fill().ZIndex(86).Background(pal.Canvas).Children(func() {
+	top, right, bottom, left := c.SafeArea()
+	if !a.SettingsModalOpen && a.workbenchWantsLandscape() && c.Shortcut(0, ui.KeyEscape) {
+		if a.workbenchMode == workbenchRedBlack {
+			a.selectWorkbenchMode(workbenchAnimation)
+		} else {
+			a.exitWorkbenchPresentation()
+		}
+	}
+	page := ui.Column(c).Key("workbench_page").Absolute().Fill().ZIndex(86).Background(pal.Canvas)
+	if a.WorkbenchFull {
+		page.Padding(top, right, 0, left)
+	}
+	page.Children(func() {
+		if handheldWorkbench() && a.workbenchMode == workbenchRedBlack {
+			a.renderRedBlackPresentation(c, pal, top, right, bottom, left)
+			return
+		}
 		a.stepWorkbench(c)
 		if !a.WorkbenchFull {
 			ui.Row(c).FillWidth().Padding(top+12, 16, 0, 16).AlignItems(ui.Center).Gap(8).Children(func() {
@@ -71,7 +87,7 @@ func (a *App) renderWorkbench(c *ui.Context) {
 			a.renderWorkbenchPlayback(c, pal)
 			ui.Row(c).FillWidth().Padding(4, 16, 12+bottom, 16).Justify(ui.End).Children(func() {
 				if GhostIconAction(c, "workbench_exit_full", IconClose, "退出全屏", false).Clicked() {
-					a.WorkbenchFull = false
+					a.exitWorkbenchPresentation()
 				}
 			})
 			return
@@ -355,9 +371,7 @@ func (a *App) renderWorkbenchPlayback(c *ui.Context, pal SurfacePalette) {
 			a.nudgeWorkbenchFrame(-1, look.StepCount())
 		}
 		if workbenchTextButton(c, "wb_play", playLabel, a.WorkbenchPlaying, pal).Clicked() {
-			playing := a.WorkbenchPlaying
-			a.pauseWorkbench()
-			a.WorkbenchPlaying = !playing
+			a.toggleWorkbenchPlayback(handheldWorkbench())
 		}
 		if workbenchTextButton(c, "wb_next", "下一步", false, pal).Clicked() {
 			a.nudgeWorkbenchFrame(1, look.StepCount())

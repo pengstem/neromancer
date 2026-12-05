@@ -81,6 +81,25 @@ func TestWorkbenchRedBlackSampleStartsEditableDraft(t *testing.T) {
 	}
 }
 
+func TestWorkbenchLandscapePresentationEndsCleanly(t *testing.T) {
+	a := &App{WorkbenchOpen: true, workbenchMode: workbenchRedBlack}
+	if !a.workbenchWantsLandscape() {
+		t.Fatal("red-black clip should request landscape when shown")
+	}
+	a.workbenchMode = workbenchAnimation
+	if a.workbenchWantsLandscape() {
+		t.Fatal("the prompt editor should use the system orientation")
+	}
+	a.toggleWorkbenchPlayback(true)
+	if !a.WorkbenchPlaying || !a.workbenchWantsLandscape() {
+		t.Fatal("phone playback should start as a landscape presentation")
+	}
+	a.exitWorkbenchPresentation()
+	if a.WorkbenchPlaying || a.workbenchWantsLandscape() {
+		t.Fatal("exiting should pause and return to the system orientation")
+	}
+}
+
 func TestWorkbenchReviseShowsADifferentVase(t *testing.T) {
 	st, err := store.Open(":memory:")
 	if err != nil {

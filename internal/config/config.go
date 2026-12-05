@@ -24,6 +24,9 @@ type Config struct {
 	ManimExecutable string
 }
 
+// packagedDeepSeek is empty unless the private Android build explicitly sets it.
+var packagedDeepSeek Config
+
 // Load reads .env (if present in cwd) and process environment variables with sane defaults.
 // When DataDir is empty, main.go resolves it via mygo.App.Path(mygo.PathUserData) for Android/iOS sandbox safety.
 func Load(envPath string) Config {
@@ -42,10 +45,14 @@ func Load(envPath string) Config {
 		return fallback
 	}
 
+	base, model := DefaultDeepSeekBaseURL, DefaultDeepSeekModel
+	if packagedDeepSeek.DeepSeekAPIKey != "" {
+		base, model = packagedDeepSeek.DeepSeekBaseURL, packagedDeepSeek.DeepSeekModel
+	}
 	return Config{
-		DeepSeekAPIKey:  pick("DEEPSEEK_API_KEY", ""),
-		DeepSeekBaseURL: strings.TrimRight(pick("DEEPSEEK_BASE_URL", DefaultDeepSeekBaseURL), "/"),
-		DeepSeekModel:   pick("DEEPSEEK_MODEL", DefaultDeepSeekModel),
+		DeepSeekAPIKey:  pick("DEEPSEEK_API_KEY", packagedDeepSeek.DeepSeekAPIKey),
+		DeepSeekBaseURL: strings.TrimRight(pick("DEEPSEEK_BASE_URL", base), "/"),
+		DeepSeekModel:   pick("DEEPSEEK_MODEL", model),
 		DataDir:         pick("NEROMANCER_DATA_DIR", DefaultDataDir),
 		ManimExecutable: pick("NEROMANCER_MANIM", ""),
 	}
