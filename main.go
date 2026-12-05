@@ -88,6 +88,7 @@ func main() {
 			Share:    service.NewShareService(st, cfg.ExportDir()),
 			Timeline: service.NewTimelineService(st, aiClient),
 			Visual:   visual,
+			Manim:    service.NewManimService(cfg.AnimationDir(), cfg.ManimExecutable),
 		})
 		if err != nil {
 			log.Fatalf("初始化应用状态失败: %v", err)

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -131,6 +132,42 @@ func TestWorkbenchLessonSteps(t *testing.T) {
 	settleAudit(tt)
 	if !app.WorkbenchPlaying {
 		t.Fatal("play should start")
+	}
+}
+
+func TestWorkbenchManimMissingStillShowsLesson(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := newOnboardingTestDeps(t, st, "https://api.deepseek.com", "sk-test")
+	deps.Manim = service.NewManimService(t.TempDir(), filepath.Join(t.TempDir(), "missing-manim"))
+	if deps.Manim == nil {
+		t.Skip("desktop renderer only")
+	}
+	visual := service.NewMockVisualService()
+	visual.Delay = 0
+	deps.Visual = visual
+	app, err := NewApp(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.openWorkbench()
+	app.WorkbenchDraft = "全排列"
+	app.submitWorkbench()
+	waitWorkbench(t, app)
+	tt := newFastTester(app.RootView, 412, 892)
+	settleAudit(tt)
+	if err := tt.Click("渲染视频"); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(2 * time.Second); app.manimVideo.note == "" && time.Now().Before(end); {
+		app.FlushPending()
+		time.Sleep(5 * time.Millisecond)
+	}
+	settleAudit(tt)
+	if !tt.HasText("没找到 Manim。请先安装，或配置 NEROMANCER_MANIM。") || !tt.HasText("从空序列开始，三个都还在旁边") {
+		t.Fatalf("expected setup hint and playable lesson, got %v", tt.Texts())
 	}
 }
 

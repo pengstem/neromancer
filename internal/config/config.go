@@ -21,6 +21,7 @@ type Config struct {
 	DeepSeekBaseURL string
 	DeepSeekModel   string
 	DataDir         string
+	ManimExecutable string
 }
 
 // Load reads .env (if present in cwd) and process environment variables with sane defaults.
@@ -46,6 +47,7 @@ func Load(envPath string) Config {
 		DeepSeekBaseURL: strings.TrimRight(pick("DEEPSEEK_BASE_URL", DefaultDeepSeekBaseURL), "/"),
 		DeepSeekModel:   pick("DEEPSEEK_MODEL", DefaultDeepSeekModel),
 		DataDir:         pick("NEROMANCER_DATA_DIR", DefaultDataDir),
+		ManimExecutable: pick("NEROMANCER_MANIM", ""),
 	}
 }
 
@@ -62,6 +64,11 @@ func (c Config) AudioDir() string {
 // ImageDir returns the managed raw image/sketch evidence directory.
 func (c Config) ImageDir() string {
 	return filepath.Join(c.DataDir, "media", "images")
+}
+
+// AnimationDir holds rendered workbench videos, separate from the vault.
+func (c Config) AnimationDir() string {
+	return filepath.Join(c.DataDir, "media", "animation")
 }
 
 // ExportDir returns the directory for exported PNG cards and .orb.json capsules.

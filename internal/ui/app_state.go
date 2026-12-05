@@ -47,6 +47,7 @@ type Deps struct {
 	Share    *service.ShareService
 	Timeline *service.TimelineService
 	Visual   service.VisualService
+	Manim    *service.ManimService
 }
 
 // App owns the reactive native UI state across Android/iOS mobile and Desktop preview.
@@ -195,6 +196,7 @@ type App struct {
 	workbenchStop        context.CancelFunc
 	workbenchTick        time.Time
 	workbenchDrag        bool
+	manimVideo           manimVideoState
 	workbenchLastX       float32
 	workbenchLastY       float32
 }

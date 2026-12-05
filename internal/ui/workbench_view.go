@@ -53,6 +53,7 @@ func (a *App) closeWorkbench() {
 	a.WorkbenchFull = false
 	a.WorkbenchPlaying = false
 	a.closeWorkbenchWeb()
+	a.manimVideo.cancelRender()
 	if a.workbenchStop != nil {
 		a.workbenchStop()
 	}
@@ -209,6 +210,7 @@ func (a *App) renderWorkbench(c *ui.Context) {
 		}
 		a.renderWorkbenchVersions(c, pal)
 		a.renderWorkbenchPlayback(c, pal)
+		a.renderManimVideo(c, pal)
 		a.renderWorkbenchPrompt(c, pal, bottom)
 	})
 }
