@@ -33,14 +33,14 @@ func (s *manimVideoState) cancelRender() {
 func (a *App) renderManimVideo(c *ui.Context, pal SurfacePalette) {
 	art := a.WorkbenchArtifact
 	version, ok := art.CurrentVersion()
-	if !ok || version.Kind != domain.VisualLesson || a.WorkbenchBusy {
+	if !ok || version.StepCount() == 0 || a.WorkbenchBusy {
 		return
 	}
 	s := &a.manimVideo
 	matching := s.artifactID == art.ID && s.version == version.Number
 	ui.Column(c).FillWidth().Padding(6, 16, 0, 16).Gap(4).Children(func() {
 		if a.Deps.Manim == nil {
-			ui.Text(c, "手机端可逐步看，渲染视频请用桌面版。").FontSize(FontMeta).TextColor(pal.InkSecondary)
+			ui.Text(c, "手机上可以播放预览，导出 MP4 请用桌面版。").FontSize(FontMeta).TextColor(pal.InkSecondary)
 			return
 		}
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
@@ -79,33 +79,32 @@ func (a *App) startManimRender(art domain.VisualArtifact, version domain.VisualV
 	if a.Deps.Manim == nil || s.stop != nil {
 		return
 	}
-	ctx, stop := context.WithTimeout(context.Background(), 2*time.Minute)
 	gen := s.generation + 1
-	*s = manimVideoState{artifactID: art.ID, version: version.Number, generation: gen, stop: stop}
-	a.WorkbenchPlaying = false
-	go func() {
-		defer stop()
-		path, err := a.Deps.Manim.Render(ctx, art.Title, version)
+	*s = manimVideoState{artifactID: art.ID, version: version.Number, generation: gen}
+	a.pauseWorkbench()
+	var path string
+	s.stop = a.runTaskAsync(2*time.Minute, func(ctx context.Context) (err error) {
+		path, err = a.Deps.Manim.Render(ctx, art.Title, version)
 		if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, service.ErrManimMissing) {
 			log.Printf("Manim render: %v", err)
 		}
-		a.Dispatch(func() {
-			if a.manimVideo.generation != gen {
-				return
-			}
-			a.manimVideo.stop = nil
-			switch {
-			case err == nil:
-				a.manimVideo.path = path
-			case errors.Is(err, service.ErrManimMissing):
-				a.manimVideo.note = "没找到 Manim。请先安装，或配置 NEROMANCER_MANIM。"
-			case errors.Is(err, service.ErrManimLesson):
-				a.manimVideo.note = service.ErrManimLesson.Error()
-			case errors.Is(err, context.DeadlineExceeded):
-				a.manimVideo.note = "渲染超时，可以再试一次。"
-			default:
-				a.manimVideo.note = "没渲染出来，仍可逐步看样稿。"
-			}
-		})
-	}()
+		return err
+	}, func(err error) {
+		if a.manimVideo.generation != gen {
+			return
+		}
+		a.manimVideo.stop = nil
+		switch {
+		case err == nil:
+			a.manimVideo.path = path
+		case errors.Is(err, service.ErrManimMissing):
+			a.manimVideo.note = "没找到 Manim。请先安装，或配置 NEROMANCER_MANIM。"
+		case errors.Is(err, service.ErrManimLesson):
+			a.manimVideo.note = service.ErrManimLesson.Error()
+		case errors.Is(err, context.DeadlineExceeded):
+			a.manimVideo.note = "渲染超时，可以再试一次。"
+		default:
+			a.manimVideo.note = "没渲染出来，仍可在工作台播放。"
+		}
+	})
 }

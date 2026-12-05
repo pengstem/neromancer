@@ -74,10 +74,6 @@ func TestMockLessonAndFailure(t *testing.T) {
 	if _, err := m.Generate(context.Background(), "这次失败", VisualOptions{}); err == nil || err.Error() != "这句没画出来" {
 		t.Fatal(err)
 	}
-	var http HttpVisualService
-	if _, err := http.Generate(context.Background(), "花瓶", VisualOptions{}); !errors.Is(err, ErrVisualNotReady) {
-		t.Fatal(err)
-	}
 }
 
 func TestMockCancelStopsTheWait(t *testing.T) {

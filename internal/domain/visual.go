@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // VisualKind says whether a piece is a still sketch or a step-by-step lesson.
 type VisualKind string
@@ -58,6 +61,26 @@ type VisualVersion struct {
 	Script      LessonScript  `json:"script,omitempty"`
 	Sketch      SketchScene   `json:"sketch,omitempty"`
 	Frames      []LessonFrame `json:"frames,omitempty"`
+	Storyboard  *Storyboard   `json:"storyboard,omitempty"`
+}
+
+// StepCount and StepHold let the same playback controls drive saved samples
+// and generated storyboards.
+func (v VisualVersion) StepCount() int {
+	if v.Kind != VisualLesson {
+		return 0
+	}
+	if v.Storyboard != nil {
+		return len(v.Storyboard.Frames)
+	}
+	return len(v.Frames)
+}
+
+func (v VisualVersion) StepHold(index int) time.Duration {
+	if v.Storyboard != nil && index >= 0 && index < len(v.Storyboard.Frames) {
+		return time.Duration(v.Storyboard.Frames[index].HoldMS) * time.Millisecond
+	}
+	return 900 * time.Millisecond
 }
 
 // VisualArtifact is one piece and every look it has had.
@@ -97,4 +120,24 @@ func (a VisualArtifact) Version(n int) (VisualVersion, bool) {
 // CurrentVersion returns the look the piece is showing now.
 func (a VisualArtifact) CurrentVersion() (VisualVersion, bool) {
 	return a.Version(a.Current)
+}
+
+// Clone isolates a work's saved versions from the caller's slices and pointers.
+func (a VisualArtifact) Clone() VisualArtifact {
+	a.Versions = slices.Clone(a.Versions)
+	for i := range a.Versions {
+		v := &a.Versions[i]
+		v.Frames = slices.Clone(v.Frames)
+		for j := range v.Frames {
+			f := &v.Frames[j]
+			f.Path = slices.Clone(f.Path)
+			f.Left = slices.Clone(f.Left)
+			f.On = slices.Clone(f.On)
+		}
+		if v.Storyboard != nil {
+			board := v.Storyboard.Clone()
+			v.Storyboard = &board
+		}
+	}
+	return a
 }

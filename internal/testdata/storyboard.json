@@ -1,0 +1,36 @@
+{
+  "title": "让两个数排好队",
+  "frames": [
+    {
+      "caption": "先比较两个数。",
+      "hold_ms": 1100,
+      "items": [
+        {"id":"heading","kind":"text","color":"ink","x":50,"y":8,"w":62,"h":10,"text":"比较相邻的两个数"},
+        {"id":"big","kind":"circle","color":"blue","x":30,"y":29,"w":15,"h":15,"text":"3"},
+        {"id":"small","kind":"circle","color":"teal","x":70,"y":29,"w":15,"h":15,"text":"1"},
+        {"id":"progress","kind":"grid","color":"blue","x":50,"y":49,"w":22,"h":10,"rows":2,"cols":3,"lit":[0]}
+      ]
+    },
+    {
+      "caption": "大的往右走，小的往左走。",
+      "hold_ms": 1300,
+      "items": [
+        {"id":"heading","kind":"text","color":"ink","x":50,"y":8,"w":62,"h":10,"text":"交换位置"},
+        {"id":"big","kind":"circle","color":"gold","x":50,"y":22,"w":15,"h":15,"text":"3"},
+        {"id":"small","kind":"circle","color":"teal","x":50,"y":39,"w":15,"h":15,"text":"1"},
+        {"id":"move_right","kind":"arrow","color":"gold","x":61,"y":22,"to_x":75,"to_y":22},
+        {"id":"move_left","kind":"arrow","color":"teal","x":39,"y":39,"to_x":25,"to_y":39},
+        {"id":"progress","kind":"grid","color":"gold","x":50,"y":52,"w":22,"h":10,"rows":2,"cols":3,"lit":[0,1]}
+      ]
+    },
+    {
+      "caption": "两个数已经排好。",
+      "hold_ms": 1600,
+      "items": [
+        {"id":"big","kind":"circle","color":"teal","x":70,"y":29,"w":15,"h":15,"text":"3"},
+        {"id":"small","kind":"circle","color":"teal","x":30,"y":29,"w":15,"h":15,"text":"1"},
+        {"id":"done","kind":"box","color":"teal","x":50,"y":49,"w":26,"h":12,"text":"完成"}
+      ]
+    }
+  ]
+}

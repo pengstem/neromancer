@@ -34,6 +34,7 @@ var (
 	ErrMissingAPIKey = errors.New("还没填写 DeepSeek API Key，填一下就能用了")
 
 	errChatOutputTruncated = errors.New("AI 的回复太长，没写完，请再试一次")
+	errChatEmptyContent    = errors.New("AI 这次返回了空内容，请再试一次")
 )
 
 // APIError represents an HTTP error response returned by the DeepSeek endpoint.
@@ -438,11 +439,12 @@ func (c *Client) SleepIncubate(ctx context.Context, nodes []domain.IdeaNode) ([]
 }
 
 type chatRequest struct {
-	Model          string         `json:"model"`
-	Messages       []chatMessage  `json:"messages"`
-	ResponseFormat map[string]any `json:"response_format,omitempty"`
-	MaxTokens      int            `json:"max_tokens,omitempty"`
-	Temperature    float64        `json:"temperature,omitempty"`
+	Model           string         `json:"model"`
+	Messages        []chatMessage  `json:"messages"`
+	ResponseFormat  map[string]any `json:"response_format,omitempty"`
+	MaxTokens       int            `json:"max_tokens,omitempty"`
+	Temperature     float64        `json:"temperature,omitempty"`
+	ReasoningEffort string         `json:"reasoning_effort,omitempty"`
 }
 
 type chatMessage struct {
@@ -463,7 +465,17 @@ func (c *Client) chatJSON(ctx context.Context, systemPrompt string, userContent 
 	return c.chat(ctx, systemPrompt, userContent, "json_object")
 }
 
+type chatOptions struct {
+	format           string
+	maxTokens        int
+	shorterReasoning bool // only sent to supported models on the official API
+}
+
 func (c *Client) chat(ctx context.Context, systemPrompt string, userContent any, responseFormat string) (string, error) {
+	return c.chatWithOptions(ctx, systemPrompt, userContent, chatOptions{format: responseFormat, maxTokens: 4096})
+}
+
+func (c *Client) chatWithOptions(ctx context.Context, systemPrompt string, userContent any, opt chatOptions) (string, error) {
 	baseURL, apiKey, model, err := c.requireAuth()
 	if err != nil {
 		return "", err
@@ -475,11 +487,14 @@ func (c *Client) chat(ctx context.Context, systemPrompt string, userContent any,
 			{Role: "system", Content: systemPrompt},
 			{Role: "user", Content: userContent},
 		},
-		MaxTokens:   4096,
+		MaxTokens:   opt.maxTokens,
 		Temperature: 0.7,
 	}
-	if responseFormat != "" {
-		reqBody.ResponseFormat = map[string]any{"type": responseFormat}
+	if opt.format != "" {
+		reqBody.ResponseFormat = map[string]any{"type": opt.format}
+	}
+	if opt.shorterReasoning && baseURL == "https://api.deepseek.com" && (model == "deepseek-flash" || model == "deepseek-v4-pro") {
+		reqBody.ReasoningEffort = "low"
 	}
 
 	rawReq, err := json.Marshal(reqBody)
@@ -522,7 +537,7 @@ func (c *Client) chat(ctx context.Context, systemPrompt string, userContent any,
 	}
 	content := strings.TrimSpace(choice.Message.Content)
 	if content == "" {
-		return "", errors.New("AI 这次返回了空内容，请再试一次")
+		return "", errChatEmptyContent
 	}
 	return content, nil
 }
@@ -592,12 +607,19 @@ func buildNodeContextPrompt(node domain.IdeaNode, evidences []domain.RawEvidence
 }
 
 func decodeJSONFlexible(raw string, dst any) error {
+	return json.Unmarshal([]byte(trimJSONFence(raw)), dst)
+}
+
+func trimJSONFence(raw string) string {
 	clean := strings.TrimSpace(raw)
-	clean = strings.TrimPrefix(clean, "```json")
-	clean = strings.TrimPrefix(clean, "```")
-	clean = strings.TrimSuffix(clean, "```")
-	clean = strings.TrimSpace(clean)
-	return json.Unmarshal([]byte(clean), dst)
+	if !strings.HasPrefix(clean, "```") {
+		return clean
+	}
+	clean = clean[3:]
+	if len(clean) >= 4 && strings.EqualFold(clean[:4], "json") {
+		clean = clean[4:]
+	}
+	return strings.TrimSpace(strings.TrimSuffix(clean, "```"))
 }
 
 func formatAPIError(status int, body []byte) error {

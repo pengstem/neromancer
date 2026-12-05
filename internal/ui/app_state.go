@@ -173,32 +173,34 @@ type App struct {
 	TimelineTitlePtrs      map[string]*string
 	TimelineDialHandle     ui.Handle
 
-	workbenchMode        workbenchMode
-	workbenchWeb         *mygo.WebView
-	workbenchWebError    string
-	WorkbenchOpen        bool
-	WorkbenchFull        bool
-	WorkbenchBusy        bool
-	WorkbenchPlaying     bool
-	WorkbenchRetryRevise bool
-	WorkbenchDraft       string
-	WorkbenchLastPrompt  string
-	WorkbenchNote        string
-	WorkbenchTaskID      string
-	WorkbenchStatus      domain.VisualStatus
-	WorkbenchArtifact    domain.VisualArtifact
-	WorkbenchFrame       int
-	WorkbenchZoom        float32
-	WorkbenchPanX        float32
-	WorkbenchPanY        float32
-	WorkbenchDialHandle  ui.Handle
-	workbenchGen         int
-	workbenchStop        context.CancelFunc
-	workbenchTick        time.Time
-	workbenchDrag        bool
-	manimVideo           manimVideoState
-	workbenchLastX       float32
-	workbenchLastY       float32
+	workbenchMode          workbenchMode
+	workbenchWeb           *mygo.WebView
+	workbenchWebError      string
+	workbenchLibraryOpen   bool
+	workbenchLibrary       []domain.VisualArtifact
+	workbenchLibraryNote   string
+	workbenchNeedsSettings bool
+	WorkbenchOpen          bool
+	WorkbenchFull          bool
+	WorkbenchBusy          bool
+	WorkbenchPlaying       bool
+	WorkbenchDraft         string
+	WorkbenchNote          string
+	WorkbenchStatus        domain.VisualStatus
+	WorkbenchArtifact      domain.VisualArtifact
+	WorkbenchFrame         int
+	WorkbenchZoom          float32
+	WorkbenchPanX          float32
+	WorkbenchPanY          float32
+	WorkbenchDialHandle    ui.Handle
+	workbenchGen           int
+	workbenchStop          context.CancelFunc
+	workbenchTick          time.Time
+	workbenchMotion        bool
+	workbenchDrag          bool
+	manimVideo             manimVideoState
+	workbenchLastX         float32
+	workbenchLastY         float32
 }
 
 // NewApp constructs the reactive App state using Android Material mobile styling.
@@ -224,11 +226,7 @@ func NewApp(deps Deps) (*App, error) {
 	}
 
 	if a.Deps.Visual == nil {
-		mock := service.NewMockVisualService()
-		if deps.Store != nil {
-			mock.KeepIn(deps.Store)
-		}
-		a.Deps.Visual = mock
+		a.Deps.Visual = service.NewDeepSeekVisualService(deps.Store, deps.AI)
 	}
 
 	if deps.Share != nil {
@@ -513,18 +511,25 @@ func (a *App) FlushPending() {
 func (a *App) RunAsync(label string, work func(ctx context.Context) error) {
 	a.BusyTask = label
 	a.dismissBanner()
+	a.runTaskAsync(70*time.Second, work, func(err error) {
+		a.BusyTask = ""
+		if err != nil {
+			a.handleAsyncError(err)
+		}
+		_ = a.ReloadVault()
+	})
+}
+
+// runTaskAsync also serves cancellable workbench tasks, whose status lives on
+// their own page instead of on the dashboard's global banner.
+func (a *App) runTaskAsync(timeout time.Duration, work func(context.Context) error, done func(error)) context.CancelFunc {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 70*time.Second)
 		defer cancel()
 		err := work(ctx)
-		a.Dispatch(func() {
-			a.BusyTask = ""
-			if err != nil {
-				a.handleAsyncError(err)
-			}
-			_ = a.ReloadVault()
-		})
+		a.Dispatch(func() { done(err) })
 	}()
+	return cancel
 }
 
 func (a *App) markSettingsOnboardingSeen() {

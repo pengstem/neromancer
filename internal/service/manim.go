@@ -20,10 +20,13 @@ import (
 //go:embed manim_scene.py
 var manimScene []byte
 
+//go:embed manim_storyboard.py
+var manimStoryboardScene []byte
+
 var (
 	ErrManimUnavailable = errors.New("这台设备还不能用 Manim 渲染")
 	ErrManimMissing     = errors.New("没找到 Manim，请先安装并配置路径")
-	ErrManimLesson      = errors.New("这份样稿还不能渲染成视频")
+	ErrManimLesson      = errors.New("这份讲解还不能渲染成视频")
 )
 
 type ManimService struct {
@@ -79,6 +82,41 @@ type manimLesson struct {
 	Frames []domain.LessonFrame `json:"frames"`
 }
 
+type manimStoryboard struct {
+	Storyboard   *domain.Storyboard           `json:"storyboard"`
+	Width        int                          `json:"width"`
+	Height       int                          `json:"height"`
+	TransitionMS int64                        `json:"transition_ms"`
+	Palette      map[domain.StoryColor]string `json:"palette"`
+}
+
+func manimInput(title string, version domain.VisualVersion) ([]byte, []byte, error) {
+	if version.Kind != domain.VisualLesson {
+		return nil, nil, ErrManimLesson
+	}
+	if story := version.Storyboard; story != nil {
+		if err := story.Validate(); err != nil {
+			return nil, nil, fmt.Errorf("%w: %v", ErrManimLesson, err)
+		}
+		palette := make(map[domain.StoryColor]string)
+		for _, frame := range story.Frames {
+			for _, item := range frame.Items {
+				palette[item.Color] = item.Color.Hex()
+			}
+		}
+		payload, err := json.Marshal(manimStoryboard{
+			Storyboard: story, Width: domain.StoryboardWidth, Height: domain.StoryboardHeight,
+			TransitionMS: domain.StoryboardTransition.Milliseconds(), Palette: palette,
+		})
+		return manimStoryboardScene, payload, err
+	}
+	if !validManimLesson(title, version.Frames) {
+		return nil, nil, ErrManimLesson
+	}
+	payload, err := json.Marshal(manimLesson{Title: title, Frames: version.Frames})
+	return manimScene, payload, err
+}
+
 // Render turns a saved lesson version into a local MP4. Text is passed as data,
 // not code. A canceled or failed render never becomes a cached video.
 func (s *ManimService) Render(ctx context.Context, title string, version domain.VisualVersion) (string, error) {
@@ -88,15 +126,12 @@ func (s *ManimService) Render(ctx context.Context, title string, version domain.
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if version.Kind != domain.VisualLesson || !validManimLesson(title, version.Frames) {
-		return "", ErrManimLesson
-	}
-	payload, err := json.Marshal(manimLesson{Title: title, Frames: version.Frames})
+	scene, payload, err := manimInput(title, version)
 	if err != nil {
 		return "", err
 	}
 	hash := sha256.New()
-	hash.Write(manimScene)
+	hash.Write(scene)
 	hash.Write(payload)
 	dir, err := filepath.Abs(s.dir)
 	if err != nil {
@@ -114,7 +149,7 @@ func (s *ManimService) Render(ctx context.Context, title string, version domain.
 		return "", err
 	}
 	defer os.RemoveAll(work)
-	if err := os.WriteFile(filepath.Join(work, "scene.py"), manimScene, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(work, "scene.py"), scene, 0o600); err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(filepath.Join(work, "lesson.json"), payload, 0o600); err != nil {

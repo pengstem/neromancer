@@ -69,6 +69,42 @@ func TestManimCancelAndRejectSketch(t *testing.T) {
 	}
 }
 
+func TestManimRejectsInvalidStoryboardBeforeStarting(t *testing.T) {
+	board := storyboardFixture(t)
+	board.Frames[0].Items[0].Kind = "python"
+	s := &ManimService{dir: t.TempDir(), run: func(context.Context, string) error {
+		t.Fatal("a malformed storyboard reached the renderer")
+		return nil
+	}}
+	v := domain.VisualVersion{Kind: domain.VisualLesson, Storyboard: &board}
+	if _, err := s.Render(context.Background(), "", v); !errors.Is(err, ErrManimLesson) {
+		t.Fatalf("invalid storyboard render = %v", err)
+	}
+}
+
+func TestManimRendersRealStoryboardMP4(t *testing.T) {
+	exe := os.Getenv("NEROMANCER_TEST_MANIM")
+	if exe == "" {
+		t.Skip("set NEROMANCER_TEST_MANIM to run the real renderer")
+	}
+	board := storyboardFixture(t)
+	s := NewManimService(t.TempDir(), exe)
+	ctx, stop := context.WithTimeout(context.Background(), time.Minute)
+	defer stop()
+	v := domain.VisualVersion{Kind: domain.VisualLesson, Storyboard: &board}
+	path, err := s.Render(ctx, "", v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) < 1024 || !bytes.Equal(data[4:8], []byte("ftyp")) {
+		t.Fatalf("not an MP4: bytes=%d, error=%v", len(data), err)
+	}
+	if cached, err := s.Render(ctx, "", v); err != nil || cached != path {
+		t.Fatalf("expected cached storyboard video: %q, %v", cached, err)
+	}
+}
+
 func TestManimRendersRealMP4(t *testing.T) {
 	exe := os.Getenv("NEROMANCER_TEST_MANIM")
 	if exe == "" {

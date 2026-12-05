@@ -1,15 +1,11 @@
 package ui
 
 import (
-	"context"
-	"errors"
-	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/pengstem/neromancer/internal/domain"
-	"github.com/pengstem/neromancer/internal/service"
 )
 
 const workbenchDialHover = -3
@@ -29,147 +25,6 @@ func hitWorkbenchDial(localX, localY float32) bool {
 	return hitSideDial(localX, localY, 2)
 }
 
-func (a *App) openWorkbench() {
-	a.closeOrbDials()
-	a.closeTimeline()
-	a.WorkbenchOpen = true
-	if a.workbenchMode != workbenchAnimation && a.workbenchWeb == nil {
-		a.openWorkbenchWeb()
-	}
-	if a.WorkbenchZoom < 0.6 {
-		a.WorkbenchZoom = 1
-	}
-	if a.WorkbenchArtifact.ID == "" && a.Deps.Visual != nil {
-		arts, err := a.Deps.Visual.List()
-		if err == nil && len(arts) > 0 {
-			a.WorkbenchArtifact = arts[0]
-			a.WorkbenchStatus = domain.VisualReady
-		}
-	}
-}
-
-func (a *App) closeWorkbench() {
-	a.WorkbenchOpen = false
-	a.WorkbenchFull = false
-	a.WorkbenchPlaying = false
-	a.closeWorkbenchWeb()
-	a.manimVideo.cancelRender()
-	if a.workbenchStop != nil {
-		a.workbenchStop()
-	}
-}
-
-func (a *App) submitWorkbench() {
-	text := strings.TrimSpace(a.WorkbenchDraft)
-	if text == "" {
-		a.WorkbenchStatus = domain.VisualFailed
-		a.WorkbenchNote = "先说一句想看的"
-		return
-	}
-	a.WorkbenchLastPrompt = text
-	wasRevise := a.WorkbenchArtifact.ID != "" && a.WorkbenchStatus == domain.VisualReady
-	a.WorkbenchRetryRevise = wasRevise
-	opt := service.VisualOptions{NotifyTask: func(id string) {
-		a.Dispatch(func() { a.WorkbenchTaskID = id })
-	}}
-	if wasRevise {
-		id := a.WorkbenchArtifact.ID
-		version := a.WorkbenchArtifact.Current
-		a.runWorkbench(func(ctx context.Context) (domain.VisualArtifact, error) {
-			return a.Deps.Visual.Revise(ctx, id, version, text, opt)
-		})
-		return
-	}
-	a.runWorkbench(func(ctx context.Context) (domain.VisualArtifact, error) {
-		return a.Deps.Visual.Generate(ctx, text, opt)
-	})
-}
-
-func (a *App) retryWorkbench() {
-	a.WorkbenchDraft = a.WorkbenchLastPrompt
-	if a.WorkbenchRetryRevise && a.WorkbenchArtifact.ID != "" {
-		a.WorkbenchStatus = domain.VisualReady
-	}
-	a.submitWorkbench()
-}
-
-func (a *App) cancelWorkbench() {
-	if a.Deps.Visual != nil && a.WorkbenchTaskID != "" {
-		_ = a.Deps.Visual.Cancel(a.WorkbenchTaskID)
-	}
-	if a.workbenchStop != nil {
-		a.workbenchStop()
-	}
-}
-
-func (a *App) useWorkbenchVersion(n int) {
-	if a.Deps.Visual == nil || a.WorkbenchArtifact.ID == "" {
-		return
-	}
-	art, err := a.Deps.Visual.UseVersion(a.WorkbenchArtifact.ID, n)
-	if err != nil {
-		a.WorkbenchNote = err.Error()
-		return
-	}
-	a.WorkbenchArtifact = art
-	a.WorkbenchStatus = domain.VisualReady
-	a.WorkbenchFrame = 0
-	a.WorkbenchPlaying = false
-	a.WorkbenchNote = ""
-}
-
-func (a *App) runWorkbench(work func(ctx context.Context) (domain.VisualArtifact, error)) {
-	if a.Deps.Visual == nil {
-		a.WorkbenchStatus = domain.VisualFailed
-		a.WorkbenchNote = "工作台还没准备好"
-		return
-	}
-	if a.workbenchStop != nil {
-		a.workbenchStop()
-	}
-	ctx, stop := context.WithCancel(context.Background())
-	a.workbenchGen++
-	gen := a.workbenchGen
-	a.workbenchStop = stop
-	a.WorkbenchBusy = true
-	a.WorkbenchStatus = domain.VisualGenerating
-	a.WorkbenchNote = ""
-	a.WorkbenchTaskID = ""
-	go func() {
-		art, err := work(ctx)
-		a.Dispatch(func() {
-			if a.workbenchGen != gen {
-				return
-			}
-			a.workbenchStop = nil
-			a.finishWorkbench(art, err)
-		})
-	}()
-}
-
-func (a *App) finishWorkbench(art domain.VisualArtifact, err error) {
-	a.WorkbenchBusy = false
-	if errors.Is(err, context.Canceled) || errors.Is(err, service.ErrVisualCanceled) || art.Status == domain.VisualCanceled {
-		a.WorkbenchStatus = domain.VisualCanceled
-		a.WorkbenchNote = "已经停了"
-		return
-	}
-	if err != nil {
-		a.WorkbenchStatus = domain.VisualFailed
-		a.WorkbenchNote = err.Error()
-		return
-	}
-	a.WorkbenchArtifact = art
-	a.WorkbenchStatus = domain.VisualReady
-	a.WorkbenchFrame = 0
-	a.WorkbenchPlaying = false
-	a.WorkbenchZoom = 1
-	a.WorkbenchPanX = 0
-	a.WorkbenchPanY = 0
-	a.WorkbenchDraft = ""
-	a.WorkbenchNote = ""
-}
-
 func (a *App) renderWorkbench(c *ui.Context) {
 	if !a.WorkbenchOpen {
 		return
@@ -181,8 +36,18 @@ func (a *App) renderWorkbench(c *ui.Context) {
 		if !a.WorkbenchFull {
 			ui.Row(c).FillWidth().Padding(top+12, 16, 0, 16).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Text(c, "工作台").FontSize(FontTitle).Bold().TextColor(pal.Ink).Grow(1)
-				if a.workbenchMode == workbenchAnimation && GhostIconAction(c, "workbench_full", IconImage, "全屏看", false).Clicked() {
-					a.WorkbenchFull = true
+				if a.workbenchMode == workbenchAnimation && !a.WorkbenchBusy {
+					if a.WorkbenchArtifact.ID != "" || a.workbenchLibraryOpen {
+						if workbenchTextButton(c, "wb_new", "新动画", false, pal).Clicked() {
+							a.newWorkbenchAnimation()
+						}
+					}
+					if workbenchTextButton(c, "wb_library", "作品", a.workbenchLibraryOpen, pal).Clicked() {
+						a.toggleWorkbenchLibrary()
+					}
+					if !a.workbenchLibraryOpen && a.WorkbenchArtifact.ID != "" && GhostIconAction(c, "workbench_full", IconImage, "全屏看", false).Clicked() {
+						a.WorkbenchFull = true
+					}
 				}
 				if GhostIconAction(c, "workbench_close", IconClose, "离开工作台", false).Clicked() {
 					mygo.Haptics.Selection()
@@ -197,14 +62,17 @@ func (a *App) renderWorkbench(c *ui.Context) {
 			a.renderWorkbenchWeb(c, pal, bottom)
 			return
 		}
+		if a.workbenchLibraryOpen {
+			a.renderWorkbenchLibrary(c, pal, bottom)
+			return
+		}
 		a.renderWorkbenchStage(c, pal)
 		if a.WorkbenchFull {
-			ui.Row(c).FillWidth().Padding(8, 16, 12+bottom, 16).AlignItems(ui.Center).Children(func() {
+			a.renderWorkbenchPlayback(c, pal)
+			ui.Row(c).FillWidth().Padding(4, 16, 12+bottom, 16).Justify(ui.End).Children(func() {
 				if GhostIconAction(c, "workbench_exit_full", IconClose, "退出全屏", false).Clicked() {
 					a.WorkbenchFull = false
 				}
-				ui.Box(c).Grow(1)
-				a.renderWorkbenchPlayback(c, pal)
 			})
 			return
 		}
@@ -217,82 +85,101 @@ func (a *App) renderWorkbench(c *ui.Context) {
 
 func (a *App) stepWorkbench(c *ui.Context) {
 	look, ok := a.WorkbenchArtifact.CurrentVersion()
-	if !ok || look.Kind != domain.VisualLesson || !a.WorkbenchPlaying || len(look.Frames) == 0 {
+	if !ok || !a.WorkbenchPlaying || look.StepCount() == 0 {
 		return
 	}
-	c.AnimationFrame()
 	now := c.Now()
-	if a.workbenchTick.IsZero() {
+	if a.workbenchTick.IsZero() || now.Before(a.workbenchTick) {
 		a.workbenchTick = now
-		return
 	}
-	if now.Sub(a.workbenchTick) < 900*time.Millisecond {
-		return
-	}
-	a.workbenchTick = now
-	a.WorkbenchFrame++
-	if a.WorkbenchFrame >= len(look.Frames) {
+	if a.WorkbenchFrame < 0 || a.WorkbenchFrame >= look.StepCount() {
 		a.WorkbenchFrame = 0
+		a.workbenchMotion = false
+	}
+	elapsed := now.Sub(a.workbenchTick)
+	duration := look.StepHold(a.WorkbenchFrame)
+	if a.workbenchMotion {
+		duration += domain.StoryboardTransition
+	}
+	if elapsed >= duration {
+		a.WorkbenchFrame = (a.WorkbenchFrame + 1) % look.StepCount()
+		a.workbenchTick = now
+		elapsed = 0
+		a.workbenchMotion = look.Storyboard != nil && a.WorkbenchFrame > 0 && !c.Preferences().ReduceMotion
+		duration = look.StepHold(a.WorkbenchFrame)
+		if a.workbenchMotion {
+			duration += domain.StoryboardTransition
+		}
+	}
+	if a.workbenchMotion && !c.Preferences().ReduceMotion && elapsed < domain.StoryboardTransition {
+		c.AnimationFrame()
+	} else {
+		c.After(max(time.Millisecond, duration-elapsed))
 	}
 }
 
 func (a *App) renderWorkbenchStage(c *ui.Context, pal SurfacePalette) {
-	stage := ui.Box(c).Key("workbench_stage").Grow(1).FillWidth().MinHeight(0).Margin(12, 16, 0, 16).
+	stage := ui.Box(c).Key("workbench_stage").Grow(1).AlignSelf(ui.Stretch).MinHeight(0).Margin(12, 16, 0, 16).
 		Radius(18).Clip().Background(pal.SoftPanel).Border(1, pal.Border)
-	stage.HandleInput(func(ev ui.InputEvent) bool {
-		switch ev.Kind {
-		case ui.InputPointerDown:
-			if ev.Button != 0 {
-				return false
+	if _, ok := a.WorkbenchArtifact.CurrentVersion(); ok {
+		stage.HandleInput(func(ev ui.InputEvent) bool {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				if ev.Button != 0 {
+					return false
+				}
+				a.workbenchDrag = true
+				a.workbenchLastX = ev.X
+				a.workbenchLastY = ev.Y
+				return true
+			case ui.InputPointerMove:
+				if !a.workbenchDrag {
+					return false
+				}
+				a.WorkbenchPanX += ev.X - a.workbenchLastX
+				a.WorkbenchPanY += ev.Y - a.workbenchLastY
+				a.workbenchLastX = ev.X
+				a.workbenchLastY = ev.Y
+				return true
+			case ui.InputPointerUp:
+				a.workbenchDrag = false
+				return true
 			}
-			a.workbenchDrag = true
-			a.workbenchLastX = ev.X
-			a.workbenchLastY = ev.Y
-			return true
-		case ui.InputPointerMove:
-			if !a.workbenchDrag {
-				return false
-			}
-			a.WorkbenchPanX += ev.X - a.workbenchLastX
-			a.WorkbenchPanY += ev.Y - a.workbenchLastY
-			a.workbenchLastX = ev.X
-			a.workbenchLastY = ev.Y
-			return true
-		case ui.InputPointerUp:
-			a.workbenchDrag = false
-			return true
-		}
-		return false
-	})
-	stage.Children(func() {
-		ui.Column(c).Fill().Center().Children(func() {
-			ui.Box(c).Scale(a.WorkbenchZoom, a.WorkbenchZoom).
-				TransformOrigin(0.5, 0.5).
-				Translate(a.WorkbenchPanX, a.WorkbenchPanY).
-				Children(func() {
-					a.renderWorkbenchPicture(c, pal)
-				})
+			return false
 		})
+	}
+	stage.Children(func() {
+		if look, ok := a.WorkbenchArtifact.CurrentVersion(); ok && look.Storyboard != nil && look.StepCount() > 0 {
+			a.renderStoryboard(c, pal, look.Storyboard)
+		} else {
+			ui.Column(c).Fill().Center().Children(func() {
+				ui.Box(c).Scale(a.WorkbenchZoom, a.WorkbenchZoom).
+					TransformOrigin(0.5, 0.5).
+					Translate(a.WorkbenchPanX, a.WorkbenchPanY).
+					Children(func() {
+						a.renderWorkbenchPicture(c, pal)
+					})
+			})
+		}
 		if a.WorkbenchStatus == domain.VisualGenerating {
 			ui.Box(c).Absolute().Fill().Background(pal.Canvas.Alpha(0.82)).Center().Children(func() {
-				ui.Text(c, "正在画…").FontSize(FontTitle).Bold().TextColor(pal.Ink)
+				ui.Text(c, "正在准备动画…").FontSize(FontTitle).Bold().TextColor(pal.Ink)
 			})
 		}
 	})
 }
 
 func (a *App) renderWorkbenchPicture(c *ui.Context, pal SurfacePalette) {
-	if a.WorkbenchStatus == domain.VisualFailed && a.WorkbenchArtifact.ID == "" {
-		a.renderWorkbenchMessage(c, pal, "没画出来", a.WorkbenchNote)
-		return
-	}
-	if a.WorkbenchStatus == domain.VisualCanceled && a.WorkbenchArtifact.ID == "" {
-		a.renderWorkbenchMessage(c, pal, "已经停了", "刚才那句没有画完")
-		return
-	}
 	look, ok := a.WorkbenchArtifact.CurrentVersion()
 	if !ok {
-		a.renderWorkbenchMessage(c, pal, "说一句想看的", "可以说排列，或者空洞卷积")
+		title, body := "说一句想看的", "比如：用小球演示快速排序"
+		switch a.WorkbenchStatus {
+		case domain.VisualFailed:
+			title, body = "这次没生成", a.WorkbenchNote
+		case domain.VisualCanceled:
+			title, body = "已经停了", "可以再试一次，或换个点子。"
+		}
+		a.renderWorkbenchMessage(c, pal, title, body)
 		return
 	}
 	if look.Kind == domain.VisualSketch {
@@ -445,7 +332,7 @@ func (a *App) renderWorkbenchVersions(c *ui.Context, pal SurfacePalette) {
 				for _, v := range art.Versions {
 					n := v.Number
 					label := "第" + itoaSmall(n) + "版"
-					if workbenchTextButton(c, "wb_ver_"+itoaSmall(n), label, n == art.Current, pal).Clicked() {
+					if workbenchTextButton(c, "wb_ver_"+itoaSmall(n), label, n == art.Current, pal).Disabled(a.WorkbenchBusy).Clicked() {
 						a.useWorkbenchVersion(n)
 					}
 				}
@@ -456,92 +343,82 @@ func (a *App) renderWorkbenchVersions(c *ui.Context, pal SurfacePalette) {
 
 func (a *App) renderWorkbenchPlayback(c *ui.Context, pal SurfacePalette) {
 	look, ok := a.WorkbenchArtifact.CurrentVersion()
-	if !ok || look.Kind != domain.VisualLesson || len(look.Frames) == 0 || a.WorkbenchBusy {
+	if !ok || look.StepCount() == 0 || a.WorkbenchBusy {
 		return
 	}
 	playLabel := "播放"
 	if a.WorkbenchPlaying {
 		playLabel = "暂停"
 	}
-	ui.Row(c).FillWidth().Padding(8, 16, 0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).FillWidth().Wrap().Padding(8, 16, 0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
 		if workbenchTextButton(c, "wb_prev", "上一步", false, pal).Clicked() {
-			a.nudgeWorkbenchFrame(-1, len(look.Frames))
+			a.nudgeWorkbenchFrame(-1, look.StepCount())
 		}
 		if workbenchTextButton(c, "wb_play", playLabel, a.WorkbenchPlaying, pal).Clicked() {
-			a.WorkbenchPlaying = !a.WorkbenchPlaying
-			a.workbenchTick = time.Time{}
+			playing := a.WorkbenchPlaying
+			a.pauseWorkbench()
+			a.WorkbenchPlaying = !playing
 		}
 		if workbenchTextButton(c, "wb_next", "下一步", false, pal).Clicked() {
-			a.nudgeWorkbenchFrame(1, len(look.Frames))
+			a.nudgeWorkbenchFrame(1, look.StepCount())
 		}
 		if workbenchTextButton(c, "wb_zoom_in", "放大", false, pal).Clicked() {
-			a.WorkbenchZoom += 0.25
-			if a.WorkbenchZoom > 3 {
-				a.WorkbenchZoom = 3
-			}
+			a.WorkbenchZoom = min(3, a.WorkbenchZoom+0.25)
 		}
 		if workbenchTextButton(c, "wb_zoom_out", "缩小", false, pal).Clicked() {
-			a.WorkbenchZoom -= 0.25
-			if a.WorkbenchZoom < 0.6 {
-				a.WorkbenchZoom = 0.6
-			}
+			a.WorkbenchZoom = max(0.6, a.WorkbenchZoom-0.25)
 		}
 	})
 }
 
 func (a *App) nudgeWorkbenchFrame(delta, n int) {
-	a.WorkbenchPlaying = false
-	if n <= 0 {
-		return
+	a.pauseWorkbench()
+	if n > 0 {
+		a.WorkbenchFrame = (a.WorkbenchFrame + delta + n) % n
 	}
-	a.WorkbenchFrame = (a.WorkbenchFrame + delta + n) % n
 }
 
 func (a *App) renderWorkbenchPrompt(c *ui.Context, pal SurfacePalette, bottom float32) {
 	ui.Column(c).FillWidth().Padding(8, 16, 12+bottom, 16).Gap(8).Children(func() {
-		if a.WorkbenchNote != "" && a.WorkbenchStatus != domain.VisualReady {
-			ui.Text(c, a.WorkbenchNote).FontSize(FontBody).TextColor(pal.InkSecondary)
-		}
 		if a.WorkbenchBusy {
 			if workbenchTextButton(c, "wb_cancel", "取消", false, pal).Clicked() {
 				a.cancelWorkbench()
 			}
-		} else {
-			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-				field := ui.TextInputBase(c.Key("workbench_draft"), &a.WorkbenchDraft).
-					Placeholder("想看什么，或想怎么改").
-					PlaceholderColor(pal.InkMuted).
-					TextColor(pal.Ink).
-					FontSize(FontBody).
-					Label("想看什么，或想怎么改").
-					Grow(1).MinWidth(0)
-				if field.Submitted() {
-					a.submitWorkbench()
+			return
+		}
+		if a.WorkbenchNote != "" && a.WorkbenchArtifact.ID != "" {
+			ui.Text(c, a.WorkbenchNote).FontSize(FontMeta).TextColor(pal.InkSecondary)
+		}
+		if a.workbenchNeedsSettings || a.WorkbenchArtifact.ID == "" {
+			ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+				if a.workbenchNeedsSettings && workbenchTextButton(c, "wb_ai_settings", "去 DeepSeek 设置", false, pal).Clicked() {
+					a.openSettingsPrompt(settingsPromptUnavailable, a.WorkbenchNote)
 				}
-				label := "画出来"
-				if a.WorkbenchArtifact.ID != "" && a.WorkbenchStatus == domain.VisualReady {
-					if a.WorkbenchArtifact.Current < a.WorkbenchArtifact.NewestNumber() {
-						label = "从这一版接着改"
-					} else {
-						label = "按这句改"
-					}
-				}
-				if a.WorkbenchStatus == domain.VisualFailed || a.WorkbenchStatus == domain.VisualCanceled {
-					if a.WorkbenchLastPrompt != "" {
-						label = "再试一次"
-					}
-				}
-				if workbenchTextButton(c, "wb_submit", label, true, pal).Clicked() {
-					if label == "再试一次" {
-						a.retryWorkbench()
-					} else {
-						a.submitWorkbench()
-					}
+				if a.WorkbenchArtifact.ID == "" && workbenchTextButton(c, "wb_example", "看样例", false, pal).Clicked() {
+					a.startWorkbenchExample()
 				}
 			})
-			ui.Text(c, "现在是样稿。试试「排列」或「空洞卷积」。").
-				FontSize(12).TextColor(pal.InkMuted)
 		}
+		placeholder, action := "例：用小球演示快速排序", "生成动画"
+		hint := "描述会发给 DeepSeek，生成的作品存本机。"
+		if a.WorkbenchArtifact.ID != "" {
+			placeholder, action = "想让哪儿变一变？", "按这句改"
+			hint = "改动和当前这一版会发给 DeepSeek，旧版不会覆盖。"
+		}
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			field := ui.TextInputBase(c.Key("workbench_draft"), &a.WorkbenchDraft).
+				Placeholder(placeholder).
+				PlaceholderColor(pal.InkMuted).
+				TextColor(pal.Ink).
+				FontSize(FontBody).
+				Label("想看什么，或想怎么改").
+				Grow(1).MinWidth(0)
+			clicked := workbenchTextButton(c, "wb_submit", action, true, pal).Clicked()
+			if field.Submitted() || clicked {
+				a.submitWorkbench()
+			}
+		})
+		ui.Text(c, hint).FontSize(FontCaption).TextColor(pal.InkMuted)
 	})
 }
 

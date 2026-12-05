@@ -24,10 +24,10 @@ var ErrVisualCanceled = errors.New("已经停了")
 // NotifyTask is called with the task id before the wait, so the page can stop it.
 type VisualOptions struct {
 	NotifyTask func(taskID string)
+	Example    bool // Generate the bundled lesson instead of calling DeepSeek.
 }
 
-// VisualService draws and revises pieces.
-// The page talks only to this. A later adapter can do the real request.
+// VisualService creates and revises workbench pieces and keeps their versions.
 type VisualService interface {
 	Generate(ctx context.Context, prompt string, opt VisualOptions) (domain.VisualArtifact, error)
 	Revise(ctx context.Context, artifactID string, version int, instruction string, opt VisualOptions) (domain.VisualArtifact, error)
@@ -38,35 +38,9 @@ type VisualService interface {
 	Cancel(taskID string) error
 }
 
-// HttpVisualService is the empty seat for a real backend.
-// Every call says it is not connected yet.
-type HttpVisualService struct{}
+const visualExamplePrompt = "演示一下全排列"
 
-// NewHttpVisualService returns the not-yet-connected adapter.
-func NewHttpVisualService() *HttpVisualService { return &HttpVisualService{} }
-
-func (HttpVisualService) Generate(context.Context, string, VisualOptions) (domain.VisualArtifact, error) {
-	return domain.VisualArtifact{}, ErrVisualNotReady
-}
-func (HttpVisualService) Revise(context.Context, string, int, string, VisualOptions) (domain.VisualArtifact, error) {
-	return domain.VisualArtifact{}, ErrVisualNotReady
-}
-func (HttpVisualService) Get(string) (domain.VisualArtifact, error) {
-	return domain.VisualArtifact{}, ErrVisualNotReady
-}
-func (HttpVisualService) Versions(string) ([]domain.VisualVersion, error) {
-	return nil, ErrVisualNotReady
-}
-func (HttpVisualService) UseVersion(string, int) (domain.VisualArtifact, error) {
-	return domain.VisualArtifact{}, ErrVisualNotReady
-}
-func (HttpVisualService) List() ([]domain.VisualArtifact, error) {
-	return nil, ErrVisualNotReady
-}
-func (HttpVisualService) Cancel(string) error { return ErrVisualNotReady }
-
-// MockVisualService serves two prepared pieces: a tulip vase, and a lesson.
-// Nothing here is saved into the inspiration vault.
+// MockVisualService serves prepared pictures and lessons without calling an API.
 type MockVisualService struct {
 	Delay time.Duration
 
@@ -103,6 +77,9 @@ func NewMockVisualService() *MockVisualService {
 func (m *MockVisualService) Generate(ctx context.Context, prompt string, opt VisualOptions) (domain.VisualArtifact, error) {
 	if err := m.wait(ctx, opt); err != nil {
 		return domain.VisualArtifact{Status: domain.VisualCanceled}, err
+	}
+	if opt.Example {
+		prompt = visualExamplePrompt
 	}
 	version, title, err := versionFromPrompt(strings.TrimSpace(prompt), 1)
 	if err != nil {
@@ -166,7 +143,7 @@ func (m *MockVisualService) Get(artifactID string) (domain.VisualArtifact, error
 	if !ok {
 		return domain.VisualArtifact{}, errors.New("没有这张图")
 	}
-	return cloneArtifact(art), nil
+	return art.Clone(), nil
 }
 
 // Versions lists every look, oldest first.
@@ -209,7 +186,7 @@ func (m *MockVisualService) List() ([]domain.VisualArtifact, error) {
 	defer m.mu.Unlock()
 	out := make([]domain.VisualArtifact, 0, len(m.arts))
 	for _, art := range m.arts {
-		out = append(out, cloneArtifact(art))
+		out = append(out, art.Clone())
 	}
 	sort.Slice(out, func(i, j int) bool {
 		return out[i].UpdatedAt.After(out[j].UpdatedAt)
@@ -274,7 +251,7 @@ func (m *MockVisualService) put(art domain.VisualArtifact) domain.VisualArtifact
 	if st != nil {
 		_ = st.UpsertVisual(art)
 	}
-	return cloneArtifact(art)
+	return art.Clone()
 }
 
 func (m *MockVisualService) load() {
@@ -503,19 +480,4 @@ func gridOn(n int, want func(r, c int) bool) []int {
 		}
 	}
 	return on
-}
-
-func cloneArtifact(in domain.VisualArtifact) domain.VisualArtifact {
-	out := in
-	out.Versions = append([]domain.VisualVersion(nil), in.Versions...)
-	for i := range out.Versions {
-		out.Versions[i].Frames = append([]domain.LessonFrame(nil), in.Versions[i].Frames...)
-		for j := range out.Versions[i].Frames {
-			f := &out.Versions[i].Frames[j]
-			f.Path = append([]string(nil), in.Versions[i].Frames[j].Path...)
-			f.Left = append([]string(nil), in.Versions[i].Frames[j].Left...)
-			f.On = append([]int(nil), in.Versions[i].Frames[j].On...)
-		}
-	}
-	return out
 }

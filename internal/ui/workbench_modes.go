@@ -34,7 +34,8 @@ func (a *App) selectWorkbenchMode(mode workbenchMode) {
 	if mode == a.workbenchMode {
 		return
 	}
-	a.WorkbenchPlaying = false
+	a.pauseWorkbench()
+	a.closeWorkbenchLibrary()
 	a.closeWorkbenchWeb()
 	a.workbenchMode = mode
 	if mode != workbenchAnimation {
