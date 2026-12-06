@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"net/url"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -14,7 +15,13 @@ const (
 	workbenchPlane
 	workbenchModel
 	workbenchRedBlack
+	workbenchBezier
+	workbenchSavedVideo
 )
+
+func (mode workbenchMode) isVideo() bool {
+	return mode == workbenchRedBlack || mode == workbenchBezier || mode == workbenchSavedVideo
+}
 
 const redBlackSamplePrompt = "用带数字的圆点和箭头演示红黑树的左左插入。先画 10 是黑根、5 是红色左孩子；再把红色 3 插到 5 左下；把 5 染黑、10 染红；最后绕 10 右旋，得到黑根 5 和红色孩子 3、10。"
 
@@ -59,8 +66,11 @@ func (a *App) selectWorkbenchMode(mode workbenchMode) {
 		return
 	}
 	a.pauseWorkbench()
-	a.closeWorkbenchLibrary()
+	if a.workbenchMode == workbenchSavedVideo {
+		a.manimVideo.cancelRender()
+	}
 	a.closeWorkbenchWeb()
+	a.releaseWorkbenchVideo()
 	a.WorkbenchFull = false
 	a.workbenchMode = mode
 	if mode == workbenchAnimation {
@@ -89,18 +99,31 @@ func (a *App) loadWorkbenchWeb(resume bool) {
 		a.workbenchWebError = "当前窗口打不开这个工具。"
 		return
 	}
-	url := "/index.html#sketch"
-	switch a.workbenchMode {
-	case workbenchModel:
-		url = "/index.html#model"
-	case workbenchRedBlack:
-		url = "/samples/red-black-tree.html"
+	src := "/index.html#sketch"
+	if a.workbenchMode == workbenchModel {
+		src = "/index.html#model"
+	}
+	if a.workbenchMode.isVideo() {
+		src = "/samples/red-black-tree.html"
+		query := url.Values{}
+		if a.workbenchMode == workbenchBezier {
+			query.Set("sample", "bezier")
+		}
+		if a.workbenchMode == workbenchSavedVideo {
+			if a.workbenchClip == "" {
+				return
+			}
+			query.Set("clip", a.workbenchClip)
+		}
 		if resume {
-			url += "?resume=1"
+			query.Set("resume", "1")
+		}
+		if len(query) > 0 {
+			src += "?" + query.Encode()
 		}
 	}
 	view, err := a.MainWin.NewWebView(mygo.WebViewOptions{
-		URL:  url,
+		URL:  src,
 		Page: mygo.PageOptions{Untrusted: true},
 	})
 	if err != nil {
@@ -140,47 +163,4 @@ func (a *App) renderWorkbenchWeb(c *ui.Context, pal SurfacePalette, bottom float
 		message = "混元生 3D 尚未接入，当前只能预览内置样例。"
 	}
 	ui.Text(c, message).Padding(8, 16, 10+bottom, 16).FontSize(FontMeta).TextColor(pal.InkSecondary)
-}
-
-func (a *App) renderRedBlackPresentation(c *ui.Context, pal SurfacePalette, top, right, bottom, left float32) {
-	ui.Column(c).Fill().Padding(top, right, bottom, left).Children(func() {
-		ui.Row(c).FillWidth().Padding(6, 16).Gap(8).AlignItems(ui.Center).Children(func() {
-			if workbenchTextButton(c, "wb_exit_red_black", "返回动画", false, pal).Clicked() {
-				a.selectWorkbenchMode(workbenchAnimation)
-			}
-			ui.Text(c, "红黑树样片").FontSize(FontTitle).Bold().TextColor(pal.Ink).Grow(1).MinWidth(0).SingleLine()
-			if handheldWorkbench() {
-				label := "横屏"
-				if a.WorkbenchFull {
-					label = "退出横屏"
-				}
-				if workbenchTextButton(c, "wb_rotate_red_black", label, false, pal).Clicked() {
-					a.setRedBlackLandscape(!a.WorkbenchFull, c.Now())
-				}
-			}
-		})
-		if a.workbenchMode != workbenchRedBlack {
-			return
-		}
-		a.renderWorkbenchWebPane(c, pal)
-		ui.Row(c).FillWidth().Padding(6, 16).Justify(ui.End).Children(func() {
-			a.renderTryRedBlack(c, pal)
-		})
-	})
-}
-
-func (a *App) setRedBlackLandscape(landscape bool, now time.Time) {
-	a.WorkbenchFull = landscape
-	// Remove the embedded native surface while Android resizes the window.
-	// Otherwise some WebView compositors preserve stale tiles around the hole.
-	a.closeWorkbenchWeb()
-	a.workbenchWebReopenAt = now.Add(450 * time.Millisecond)
-}
-
-func (a *App) renderTryRedBlack(c *ui.Context, pal SurfacePalette) {
-	if workbenchTextButton(c, "wb_try_red_black", "试做插入动画", true, pal).Disabled(a.WorkbenchBusy).Clicked() {
-		a.selectWorkbenchMode(workbenchAnimation)
-		a.newWorkbenchAnimation()
-		a.WorkbenchDraft = redBlackSamplePrompt
-	}
 }

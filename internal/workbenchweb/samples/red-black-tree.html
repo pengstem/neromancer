@@ -20,12 +20,14 @@
   #play { min-height:38px; padding:0 14px; background:var(--ink); color:#fff; border-radius:19px; font-weight:650; }
   button:disabled { opacity:.55; cursor:default; }
   nav { min-width:0; display:flex; flex-direction:column; gap:7px; }
+  nav[hidden] { display:none; }
   .chapter { min-height:41px; padding:7px 10px; display:flex; align-items:center; gap:9px; border:1px solid var(--line); border-radius:10px; background:var(--card); text-align:left; }
   .chapter[aria-current=true] { background:var(--warm); border-color:#e8ae9f; font-weight:650; }
   .number { color:var(--muted); font-variant-numeric:tabular-nums; font-size:12px; }
   #note { grid-column:1/-1; margin:0; color:var(--muted); }
   @media (orientation:landscape) and (min-width:570px) {
     main { height:100%; grid-template-columns:minmax(0,1fr) minmax(145px,24%); grid-template-rows:minmax(0,1fr) auto; gap:12px; align-content:stretch; padding-bottom:2px; }
+    main.solo { grid-template-columns:minmax(0,1fr); }
     .stage { flex:1; }
     video { height:100%; aspect-ratio:auto; }
     nav { overflow:auto; padding:1px 0; }
@@ -40,11 +42,7 @@
       <span class="clock" id="clock">0:00 / 0:22</span>
     </div>
   </section>
-  <nav aria-label="视频章节">
-    <button type="button" class="chapter" data-at="0" aria-current="true" disabled><span class="number">01</span>插入 · 染色与右旋</button>
-    <button type="button" class="chapter" data-at="7.734" aria-current="false" disabled><span class="number">02</span>删除 · 补回黑高</button>
-    <button type="button" class="chapter" data-at="15.534" aria-current="false" disabled><span class="number">03</span>左旋 · 接回子树</button>
-  </nav>
+  <nav aria-label="视频章节"></nav>
   <p id="note" role="status" hidden></p>
 </main>
 <script>
@@ -53,9 +51,32 @@
   const seek = document.querySelector('#seek');
   const clock = document.querySelector('#clock');
   const note = document.querySelector('#note');
-  const chapters = [...document.querySelectorAll('.chapter')];
-  const positionKey = 'nero-red-black-position';
-  const resume = new URLSearchParams(location.search).get('resume') === '1';
+  const params = new URLSearchParams(location.search);
+  const clip = params.get('clip') || '';
+  const own = /^[A-Z2-7]{26}$/.test(clip);
+  const bezier = params.get('sample') === 'bezier';
+  const key = own ? clip : bezier ? 'bezier' : 'red-black-tree';
+  const nav = document.querySelector('nav');
+  const chapters = (own ? [] : bezier
+    ? [[0,'认识控制点'],[4,'曲线怎么画出来'],[10,'拖动控制点']]
+    : [[0,'插入 · 染色与右旋'],[7.734,'删除 · 补回黑高'],[15.534,'左旋 · 接回子树']]).map(([at, label], i) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'chapter'; button.dataset.at = String(at); button.disabled = true;
+      const number = document.createElement('span'); number.className = 'number'; number.textContent = `0${i+1}`;
+      button.append(number, label); nav.append(button); return button;
+  });
+  nav.hidden = own;
+  document.querySelector('main').classList.toggle('solo', own);
+  const positionKey = `nero-clip-position-${key}`;
+  const resume = params.get('resume') === '1';
+  if (own) {
+    video.removeAttribute('poster');
+    video.setAttribute('aria-label', '历史动画');
+  } else if (bezier) {
+    video.poster = './bezier-cover.png';
+    video.setAttribute('aria-label', '三次贝塞尔曲线');
+  }
+  const source = own ? `../clips/${clip}.mp4` : bezier ? './bezier.mp4' : './red-black-tree.mp4';
   const stamp = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
   const fail = () => { note.hidden = false; note.textContent = '样片没能播放，返回后再试一次。'; };
   function update() {
@@ -72,13 +93,14 @@
   seek.addEventListener('input', () => { video.currentTime = Number(seek.value); });
   // Each chapter starts with a short fade. Park just past it so a paused
   // chapter selection shows the actual tree, not an empty opening frame.
-  chapters.forEach(b => b.addEventListener('click', () => { video.currentTime = Number(b.dataset.at) + 0.45; update(); }));
+  const chapterFrame = at => at + (bezier && at === 0 ? 1.2 : 0.45);
+  chapters.forEach(b => b.addEventListener('click', () => { video.currentTime = chapterFrame(Number(b.dataset.at)); update(); }));
   ['timeupdate','play','pause','seeked','ended'].forEach(event => video.addEventListener(event, update));
   video.addEventListener('timeupdate', () => {
     try { localStorage.setItem(positionKey, String(video.currentTime)); } catch {}
   });
   video.addEventListener('loadedmetadata', () => {
-    let start = 0.45;
+    let start = own ? 0 : chapterFrame(0);
     if (resume) {
       try { start = Number(localStorage.getItem(positionKey)) || start; } catch {}
     }
@@ -88,7 +110,7 @@
   });
   video.addEventListener('error', fail);
   // A local blob makes seeking independent of Android's HTTP range forwarding.
-  fetch('./red-black-tree.mp4').then(response => {
+  fetch(source).then(response => {
     if (!response.ok) throw new Error('sample unavailable');
     return response.blob();
   }).then(blob => { video.src = URL.createObjectURL(blob); }).catch(fail);

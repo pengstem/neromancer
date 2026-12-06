@@ -1,0 +1,6 @@
+{
+  "mobile": {
+    "id": "animationvideo",
+    "android": { "sources": ["android/*.kt"], "class": "AnimationVideoPlugin" }
+  }
+}

@@ -175,13 +175,12 @@ type App struct {
 
 	workbenchMode            workbenchMode
 	workbenchTab             int
-	workbenchHasHistory      bool
 	workbenchWeb             *mygo.WebView
 	workbenchWebError        string
 	workbenchWebReopenAt     time.Time
-	workbenchLibraryOpen     bool
 	workbenchLibrary         []domain.VisualArtifact
-	workbenchLibraryNote     string
+	workbenchClip            string
+	workbenchReleaseClip     func()
 	workbenchNeedsSettings   bool
 	WorkbenchOpen            bool
 	WorkbenchFull            bool

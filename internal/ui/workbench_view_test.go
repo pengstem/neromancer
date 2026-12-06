@@ -206,7 +206,7 @@ func TestWorkbenchManimMissingStillShowsLesson(t *testing.T) {
 	waitWorkbench(t, app)
 	tt := newFastTester(app.RootView, 412, 892)
 	settleAudit(tt)
-	if err := tt.Click("渲染视频"); err != nil {
+	if err := tt.Click("播放视频"); err != nil {
 		t.Fatal(err)
 	}
 	for end := time.Now().Add(2 * time.Second); app.manimVideo.note == "" && time.Now().Before(end); {
@@ -214,8 +214,15 @@ func TestWorkbenchManimMissingStillShowsLesson(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	settleAudit(tt)
-	if !tt.HasText("没找到 Manim。请先安装，或配置 NEROMANCER_MANIM。") || !tt.HasText("从空序列开始，三个都还在旁边") {
-		t.Fatalf("expected setup hint and playable lesson, got %v", tt.Texts())
+	if !tt.HasText("没找到 Manim。请先安装，或配置 NEROMANCER_MANIM。") {
+		t.Fatalf("expected video setup hint, got %v", tt.Texts())
+	}
+	if err := tt.Click("编辑动画"); err != nil {
+		t.Fatal(err)
+	}
+	settleAudit(tt)
+	if !tt.HasText("从空序列开始，三个都还在旁边") {
+		t.Fatal("preview must still work when export is unavailable")
 	}
 }
 

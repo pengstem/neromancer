@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/pengstem/neromancer/internal/animationvideo"
 	"github.com/pengstem/neromancer/internal/domain"
 )
 
@@ -30,8 +31,17 @@ var (
 )
 
 type ManimService struct {
-	dir string
-	run func(ctx context.Context, dir string) error
+	dir     string
+	run     func(ctx context.Context, dir string) error
+	android bool
+}
+
+// NewAnimationVideoService uses the system encoder on Android and Manim on desktop.
+func NewAnimationVideoService(dir, executable string) *ManimService {
+	if runtime.GOOS == "android" {
+		return &ManimService{dir: dir, run: animationvideo.Render, android: true}
+	}
+	return NewManimService(dir, executable)
 }
 
 func NewManimService(dir, executable string) *ManimService {
@@ -131,7 +141,11 @@ func (s *ManimService) Render(ctx context.Context, title string, version domain.
 		return "", err
 	}
 	hash := sha256.New()
-	hash.Write(scene)
+	if s.android {
+		hash.Write([]byte("android-h264-v1"))
+	} else {
+		hash.Write(scene)
+	}
 	hash.Write(payload)
 	dir, err := filepath.Abs(s.dir)
 	if err != nil {
@@ -149,8 +163,10 @@ func (s *ManimService) Render(ctx context.Context, title string, version domain.
 		return "", err
 	}
 	defer os.RemoveAll(work)
-	if err := os.WriteFile(filepath.Join(work, "scene.py"), scene, 0o600); err != nil {
-		return "", err
+	if !s.android {
+		if err := os.WriteFile(filepath.Join(work, "scene.py"), scene, 0o600); err != nil {
+			return "", err
+		}
 	}
 	if err := os.WriteFile(filepath.Join(work, "lesson.json"), payload, 0o600); err != nil {
 		return "", err
@@ -162,6 +178,9 @@ func (s *ManimService) Render(ctx context.Context, title string, version domain.
 		return "", err
 	}
 	video := filepath.Join(work, "media", "videos", "scene", "480p15", "lesson.mp4")
+	if s.android {
+		video = filepath.Join(work, "video.mp4")
+	}
 	if !isManimVideo(video) {
 		return "", errors.New("Manim 没有输出 MP4")
 	}

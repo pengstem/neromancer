@@ -33,44 +33,21 @@ func (s *manimVideoState) cancelRender() {
 func (a *App) renderManimVideo(c *ui.Context, pal SurfacePalette) {
 	art := a.WorkbenchArtifact
 	version, ok := art.CurrentVersion()
-	if !ok || version.StepCount() == 0 || a.WorkbenchBusy {
+	if !ok || version.StepCount() == 0 || a.WorkbenchBusy || a.Deps.Manim == nil {
 		return
 	}
-	s := &a.manimVideo
-	matching := s.artifactID == art.ID && s.version == version.Number
-	ui.Column(c).FillWidth().Padding(6, 16, 0, 16).Gap(4).Children(func() {
-		if a.Deps.Manim == nil {
-			ui.Text(c, "手机上可以播放预览，导出 MP4 请用桌面版。").FontSize(FontMeta).TextColor(pal.InkSecondary)
-			return
+	ui.Row(c).FillWidth().Padding(6, 16, 0, 16).Children(func() {
+		if workbenchTextButton(c, "wb_manim_play", "播放视频", false, pal).Clicked() {
+			a.openWorkbenchHistoryClip(art, version)
 		}
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			switch {
-			case s.stop != nil:
-				ui.Text(c, "Manim 正在渲染…").FontSize(FontMeta).TextColor(pal.InkSecondary)
-				if workbenchTextButton(c, "wb_manim_cancel", "停止", false, pal).Clicked() {
-					s.cancelRender()
-				}
-			case matching && s.path != "":
-				path := s.path
-				if workbenchTextButton(c, "wb_manim_play", "播放视频", true, pal).Clicked() {
-					a.RunAsync("打开视频", func(context.Context) error { return mygo.Shell.OpenPath(path) })
-				}
-				if workbenchTextButton(c, "wb_manim_export", "导出 MP4", false, pal).Clicked() {
-					name := "讲解动画-第" + itoaSmall(version.Number) + "版.mp4"
-					a.RunAsync("导出视频", func(context.Context) error {
-						_, err := mygo.Dialog.SaveCopy(path, name)
-						return err
-					})
-				}
-			default:
-				if workbenchTextButton(c, "wb_manim_render", "渲染视频", true, pal).Clicked() {
-					a.startManimRender(art, version)
-				}
-			}
-		})
-		if matching && s.note != "" {
-			ui.Text(c, s.note).FontSize(FontMeta).TextColor(pal.InkSecondary)
-		}
+	})
+}
+
+func (a *App) exportWorkbenchVideo(path string, version int) {
+	name := "讲解动画-第" + itoaSmall(version) + "版.mp4"
+	a.RunAsync("导出视频", func(context.Context) error {
+		_, err := mygo.Dialog.SaveCopy(path, name)
+		return err
 	})
 }
 
@@ -97,6 +74,10 @@ func (a *App) startManimRender(art domain.VisualArtifact, version domain.VisualV
 		switch {
 		case err == nil:
 			a.manimVideo.path = path
+			if a.WorkbenchOpen && a.workbenchMode == workbenchSavedVideo &&
+				a.WorkbenchArtifact.ID == art.ID && a.WorkbenchArtifact.Current == version.Number {
+				a.attachWorkbenchVideo(path)
+			}
 		case errors.Is(err, service.ErrManimMissing):
 			a.manimVideo.note = "没找到 Manim。请先安装，或配置 NEROMANCER_MANIM。"
 		case errors.Is(err, service.ErrManimLesson):

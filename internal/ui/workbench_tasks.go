@@ -20,11 +20,7 @@ func (a *App) openWorkbench() {
 	if a.workbenchMode != workbenchAnimation && a.workbenchWeb == nil {
 		a.openWorkbenchWeb()
 	}
-	if a.Deps.Visual != nil {
-		if arts, err := a.Deps.Visual.List(); err == nil {
-			a.workbenchHasHistory = len(arts) != 0
-		}
-	}
+	a.refreshWorkbenchHistory()
 }
 
 func (a *App) closeWorkbench() {
@@ -32,9 +28,9 @@ func (a *App) closeWorkbench() {
 	a.WorkbenchFull = false
 	a.pauseWorkbench()
 	a.workbenchDrag = false
-	a.closeWorkbenchLibrary()
 	a.closeWorkbenchWeb()
-	if a.workbenchMode == workbenchRedBlack {
+	a.releaseWorkbenchVideo()
+	if a.workbenchMode.isVideo() {
 		a.workbenchMode = workbenchAnimation
 		a.workbenchTab = 1
 	}
@@ -52,16 +48,12 @@ func (a *App) newWorkbenchAnimation() {
 	if a.WorkbenchBusy {
 		return
 	}
-	a.closeWorkbenchLibrary()
 	a.manimVideo.cancelRender()
 	a.showWorkbenchArtifact(domain.VisualArtifact{})
 }
 
 func (a *App) showWorkbenchArtifact(art domain.VisualArtifact) {
 	a.WorkbenchArtifact = art
-	if art.ID != "" {
-		a.workbenchHasHistory = true
-	}
 	a.WorkbenchStatus = art.Status
 	a.WorkbenchFrame = 0
 	a.pauseWorkbench()
@@ -90,12 +82,6 @@ func (a *App) submitWorkbench() {
 	})
 }
 
-func (a *App) startWorkbenchExample() {
-	a.runWorkbench(func(ctx context.Context) (domain.VisualArtifact, error) {
-		return a.Deps.Visual.Generate(ctx, "", service.VisualOptions{Example: true})
-	})
-}
-
 func (a *App) cancelWorkbench() {
 	if a.workbenchStop != nil {
 		a.workbenchStop()
@@ -117,6 +103,7 @@ func (a *App) useWorkbenchVersion(n int) {
 	a.manimVideo.cancelRender()
 	draft := a.WorkbenchDraft
 	a.showWorkbenchArtifact(art)
+	a.refreshWorkbenchHistory()
 	a.WorkbenchDraft = draft
 }
 
@@ -161,6 +148,12 @@ func (a *App) finishWorkbench(art domain.VisualArtifact, err error) {
 		return
 	}
 	a.showWorkbenchArtifact(art)
+	a.refreshWorkbenchHistory()
+	if a.WorkbenchOpen && a.workbenchMode == workbenchAnimation && a.MainWin != nil && a.Deps.Manim != nil {
+		if version, ok := art.CurrentVersion(); ok && version.Storyboard != nil {
+			a.openWorkbenchHistoryClip(art, version)
+		}
+	}
 }
 
 func (a *App) setWorkbenchError(err error) {

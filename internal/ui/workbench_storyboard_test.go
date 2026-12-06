@@ -89,10 +89,9 @@ func TestWorkbenchGeneratesPlaysAndReopensStoryboard(t *testing.T) {
 	if app.WorkbenchArtifact.ID != "" || !tt.HasText("生成动画") {
 		t.Fatal("starting a new animation should not edit the old one")
 	}
-	if err := tt.Click("历史动画"); err != nil {
-		t.Fatal(err)
+	if !tt.HasText("看样片") || !tt.HasText("历史动画") {
+		t.Fatal("sample cards and history must share the animation page")
 	}
-	settleAudit(tt)
 	if err := tt.Click("打开 让两个数排好队"); err != nil {
 		t.Fatal(err)
 	}
@@ -115,10 +114,6 @@ func TestWorkbenchGeneratesPlaysAndReopensStoryboard(t *testing.T) {
 	}
 	fresh.openWorkbench()
 	freshUI := newFastTester(fresh.RootView, 412, 892)
-	settleAudit(freshUI)
-	if err := freshUI.Click("历史动画"); err != nil {
-		t.Fatal(err)
-	}
 	settleAudit(freshUI)
 	if err := freshUI.Click("打开 让两个数排好队"); err != nil {
 		t.Fatal(err)
@@ -167,12 +162,11 @@ func TestWorkbenchStoryboardMissingKeyOffersSettingsAndSample(t *testing.T) {
 	if app.SettingsModalOpen {
 		t.Fatal("settings sheet did not close")
 	}
-	if err := tt.Click("看样例"); err != nil {
+	if err := tt.Click("贝塞尔曲线"); err != nil {
 		t.Fatal(err)
 	}
-	waitWorkbench(t, app)
 	settleAudit(tt)
-	if !tt.HasText("从空序列开始，三个都还在旁边") || app.WorkbenchArtifact.ID == "" {
-		t.Fatalf("offline sample did not open: %v", tt.Texts())
+	if app.workbenchMode != workbenchBezier || app.WorkbenchArtifact.ID != "" {
+		t.Fatalf("offline sample did not open as a video: %v", tt.Texts())
 	}
 }

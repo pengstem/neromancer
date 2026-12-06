@@ -32,22 +32,22 @@ func (a *App) renderWorkbench(c *ui.Context) {
 	}
 	pal := a.Palette()
 	top, right, bottom, left := c.SafeArea()
-	if !a.SettingsModalOpen && (a.WorkbenchFull || a.workbenchMode == workbenchRedBlack) && c.Shortcut(0, ui.KeyEscape) {
-		if a.WorkbenchFull && a.workbenchMode == workbenchRedBlack {
-			a.setRedBlackLandscape(false, c.Now())
+	if !a.SettingsModalOpen && (a.WorkbenchFull || a.workbenchMode.isVideo()) && c.Shortcut(0, ui.KeyEscape) {
+		if a.WorkbenchFull && a.workbenchMode.isVideo() {
+			a.setWorkbenchVideoLandscape(false, c.Now())
 		} else if a.WorkbenchFull {
 			a.exitWorkbenchPresentation()
 		} else {
-			a.selectWorkbenchMode(workbenchAnimation)
+			a.exitWorkbenchVideo()
 		}
 	}
 	page := ui.Column(c).Key("workbench_page").Absolute().Fill().ZIndex(86).Background(pal.Canvas)
-	if a.WorkbenchFull && a.workbenchMode != workbenchRedBlack {
+	if a.WorkbenchFull && !a.workbenchMode.isVideo() {
 		page.Padding(top, right, 0, left)
 	}
 	page.Children(func() {
-		if a.workbenchMode == workbenchRedBlack {
-			a.renderRedBlackPresentation(c, pal, top, right, bottom, left)
+		if a.workbenchMode.isVideo() {
+			a.renderWorkbenchVideoPlayer(c, pal, top, right, bottom, left)
 			return
 		}
 		a.stepWorkbench(c)
@@ -65,10 +65,6 @@ func (a *App) renderWorkbench(c *ui.Context) {
 		}
 		if a.workbenchMode != workbenchAnimation {
 			a.renderWorkbenchWeb(c, pal, bottom)
-			return
-		}
-		if a.workbenchLibraryOpen {
-			a.renderWorkbenchLibrary(c, pal, bottom)
 			return
 		}
 		if a.WorkbenchArtifact.ID == "" && !a.WorkbenchFull {
@@ -407,12 +403,6 @@ func (a *App) renderWorkbenchPrompt(c *ui.Context, pal SurfacePalette, bottom fl
 			if workbenchTextButton(c, "wb_new", "新动画", false, pal).Clicked() {
 				a.newWorkbenchAnimation()
 			}
-			if workbenchTextButton(c, "wb_history", "历史动画", false, pal).Clicked() {
-				a.toggleWorkbenchLibrary()
-			}
-			if workbenchTextButton(c, "wb_open_samples", "看样片", false, pal).Clicked() {
-				a.selectWorkbenchMode(workbenchRedBlack)
-			}
 		})
 	})
 }
@@ -434,9 +424,6 @@ func (a *App) renderWorkbenchComposer(c *ui.Context, pal SurfacePalette) {
 		ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
 			if workbenchTextButton(c, "wb_ai_settings", "去 DeepSeek 设置", false, pal).Clicked() {
 				a.openSettingsPrompt(settingsPromptUnavailable, a.WorkbenchNote)
-			}
-			if a.WorkbenchArtifact.ID == "" && workbenchTextButton(c, "wb_example", "看样例", false, pal).Clicked() {
-				a.startWorkbenchExample()
 			}
 		})
 	}
