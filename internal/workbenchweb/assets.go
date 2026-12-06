@@ -18,6 +18,12 @@ func Frontend() fs.FS {
 	return frontendFS{out}
 }
 
+// RedBlackCover returns the poster used by the native sample card.
+func RedBlackCover() []byte {
+	data, _ := assets.ReadFile("samples/red-black-tree-cover.png")
+	return data
+}
+
 // Keep hand-maintained sample assets separate from Vite's generated bundle.
 type frontendFS struct{ fs.FS }
 

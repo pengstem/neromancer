@@ -11,7 +11,7 @@ func handheldWorkbench() bool {
 }
 
 func (a *App) workbenchWantsLandscape() bool {
-	return a.WorkbenchOpen && (a.WorkbenchFull || a.workbenchMode == workbenchRedBlack)
+	return a.WorkbenchOpen && a.WorkbenchFull
 }
 
 func (a *App) syncWorkbenchOrientation() {
@@ -30,13 +30,10 @@ func (a *App) syncWorkbenchOrientation() {
 	}
 }
 
-func (a *App) toggleWorkbenchPlayback(present bool) {
+func (a *App) toggleWorkbenchPlayback() {
 	wasPlaying := a.WorkbenchPlaying
 	a.pauseWorkbench()
 	a.WorkbenchPlaying = !wasPlaying
-	if a.WorkbenchPlaying && present {
-		a.WorkbenchFull = true
-	}
 }
 
 func (a *App) exitWorkbenchPresentation() {

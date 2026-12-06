@@ -41,7 +41,7 @@ func TestWorkbenchSwitchesToolsWithoutLosingAnimation(t *testing.T) {
 	for _, tab := range []struct{ name, text string }{
 		{"平面", "Excalidraw · 草稿存在本机，重要作品请从菜单导出。"},
 		{"3D", "混元生 3D 尚未接入，当前只能预览内置样例。"},
-		{"动画", "说一句想看的"},
+		{"动画", "做动画"},
 	} {
 		if err := tt.Click(tab.name); err != nil {
 			t.Fatal(err)
@@ -68,6 +68,9 @@ func TestWorkbenchRedBlackSampleStartsEditableDraft(t *testing.T) {
 	app.openWorkbench()
 	tt := newFastTester(app.RootView, 360, 720)
 	settleAudit(tt)
+	if tt.HasText("作品") || !tt.HasText("看样片") {
+		t.Fatal("home should group the sample under animation without a header library button")
+	}
 	if err := tt.Click("红黑树样片"); err != nil {
 		t.Fatal(err)
 	}
@@ -83,16 +86,17 @@ func TestWorkbenchRedBlackSampleStartsEditableDraft(t *testing.T) {
 
 func TestWorkbenchLandscapePresentationEndsCleanly(t *testing.T) {
 	a := &App{WorkbenchOpen: true, workbenchMode: workbenchRedBlack}
-	if !a.workbenchWantsLandscape() {
-		t.Fatal("red-black clip should request landscape when shown")
+	if a.workbenchWantsLandscape() {
+		t.Fatal("opening the sample must respect the system orientation")
 	}
 	a.workbenchMode = workbenchAnimation
-	if a.workbenchWantsLandscape() {
-		t.Fatal("the prompt editor should use the system orientation")
+	a.toggleWorkbenchPlayback()
+	if !a.WorkbenchPlaying || a.workbenchWantsLandscape() {
+		t.Fatal("starting playback must not force landscape")
 	}
-	a.toggleWorkbenchPlayback(true)
-	if !a.WorkbenchPlaying || !a.workbenchWantsLandscape() {
-		t.Fatal("phone playback should start as a landscape presentation")
+	a.WorkbenchFull = true
+	if !a.workbenchWantsLandscape() {
+		t.Fatal("the explicit presentation action must request landscape")
 	}
 	a.exitWorkbenchPresentation()
 	if a.WorkbenchPlaying || a.workbenchWantsLandscape() {

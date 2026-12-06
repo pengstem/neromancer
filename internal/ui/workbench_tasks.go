@@ -20,10 +20,9 @@ func (a *App) openWorkbench() {
 	if a.workbenchMode != workbenchAnimation && a.workbenchWeb == nil {
 		a.openWorkbenchWeb()
 	}
-	if a.WorkbenchArtifact.ID == "" && a.Deps.Visual != nil {
-		arts, err := a.Deps.Visual.List()
-		if err == nil && len(arts) > 0 {
-			a.showWorkbenchArtifact(arts[0])
+	if a.Deps.Visual != nil {
+		if arts, err := a.Deps.Visual.List(); err == nil {
+			a.workbenchHasHistory = len(arts) != 0
 		}
 	}
 }
@@ -35,6 +34,10 @@ func (a *App) closeWorkbench() {
 	a.workbenchDrag = false
 	a.closeWorkbenchLibrary()
 	a.closeWorkbenchWeb()
+	if a.workbenchMode == workbenchRedBlack {
+		a.workbenchMode = workbenchAnimation
+		a.workbenchTab = 1
+	}
 	a.manimVideo.cancelRender()
 	a.cancelWorkbench()
 }
@@ -56,6 +59,9 @@ func (a *App) newWorkbenchAnimation() {
 
 func (a *App) showWorkbenchArtifact(art domain.VisualArtifact) {
 	a.WorkbenchArtifact = art
+	if art.ID != "" {
+		a.workbenchHasHistory = true
+	}
 	a.WorkbenchStatus = art.Status
 	a.WorkbenchFrame = 0
 	a.pauseWorkbench()

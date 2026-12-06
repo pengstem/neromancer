@@ -32,19 +32,21 @@ func (a *App) renderWorkbench(c *ui.Context) {
 	}
 	pal := a.Palette()
 	top, right, bottom, left := c.SafeArea()
-	if !a.SettingsModalOpen && a.workbenchWantsLandscape() && c.Shortcut(0, ui.KeyEscape) {
-		if a.workbenchMode == workbenchRedBlack {
-			a.selectWorkbenchMode(workbenchAnimation)
-		} else {
+	if !a.SettingsModalOpen && (a.WorkbenchFull || a.workbenchMode == workbenchRedBlack) && c.Shortcut(0, ui.KeyEscape) {
+		if a.WorkbenchFull && a.workbenchMode == workbenchRedBlack {
+			a.setRedBlackLandscape(false, c.Now())
+		} else if a.WorkbenchFull {
 			a.exitWorkbenchPresentation()
+		} else {
+			a.selectWorkbenchMode(workbenchAnimation)
 		}
 	}
 	page := ui.Column(c).Key("workbench_page").Absolute().Fill().ZIndex(86).Background(pal.Canvas)
-	if a.WorkbenchFull {
+	if a.WorkbenchFull && a.workbenchMode != workbenchRedBlack {
 		page.Padding(top, right, 0, left)
 	}
 	page.Children(func() {
-		if handheldWorkbench() && a.workbenchMode == workbenchRedBlack {
+		if a.workbenchMode == workbenchRedBlack {
 			a.renderRedBlackPresentation(c, pal, top, right, bottom, left)
 			return
 		}
@@ -52,19 +54,6 @@ func (a *App) renderWorkbench(c *ui.Context) {
 		if !a.WorkbenchFull {
 			ui.Row(c).FillWidth().Padding(top+12, 16, 0, 16).AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Text(c, "工作台").FontSize(FontTitle).Bold().TextColor(pal.Ink).Grow(1)
-				if a.workbenchMode == workbenchAnimation && !a.WorkbenchBusy {
-					if a.WorkbenchArtifact.ID != "" || a.workbenchLibraryOpen {
-						if workbenchTextButton(c, "wb_new", "新动画", false, pal).Clicked() {
-							a.newWorkbenchAnimation()
-						}
-					}
-					if workbenchTextButton(c, "wb_library", "作品", a.workbenchLibraryOpen, pal).Clicked() {
-						a.toggleWorkbenchLibrary()
-					}
-					if !a.workbenchLibraryOpen && a.WorkbenchArtifact.ID != "" && GhostIconAction(c, "workbench_full", IconImage, "全屏看", false).Clicked() {
-						a.WorkbenchFull = true
-					}
-				}
 				if GhostIconAction(c, "workbench_close", IconClose, "离开工作台", false).Clicked() {
 					mygo.Haptics.Selection()
 					a.closeWorkbench()
@@ -80,6 +69,10 @@ func (a *App) renderWorkbench(c *ui.Context) {
 		}
 		if a.workbenchLibraryOpen {
 			a.renderWorkbenchLibrary(c, pal, bottom)
+			return
+		}
+		if a.WorkbenchArtifact.ID == "" && !a.WorkbenchFull {
+			a.renderWorkbenchHome(c, pal, bottom)
 			return
 		}
 		a.renderWorkbenchStage(c, pal)
@@ -371,10 +364,22 @@ func (a *App) renderWorkbenchPlayback(c *ui.Context, pal SurfacePalette) {
 			a.nudgeWorkbenchFrame(-1, look.StepCount())
 		}
 		if workbenchTextButton(c, "wb_play", playLabel, a.WorkbenchPlaying, pal).Clicked() {
-			a.toggleWorkbenchPlayback(handheldWorkbench())
+			a.toggleWorkbenchPlayback()
 		}
 		if workbenchTextButton(c, "wb_next", "下一步", false, pal).Clicked() {
 			a.nudgeWorkbenchFrame(1, look.StepCount())
+		}
+		if !a.WorkbenchFull {
+			label := "全屏"
+			if handheldWorkbench() {
+				label = "横屏"
+			}
+			if workbenchTextButton(c, "wb_present_animation", label, false, pal).Clicked() {
+				a.WorkbenchFull = true
+			}
+		}
+		if handheldWorkbench() {
+			return
 		}
 		if workbenchTextButton(c, "wb_zoom_in", "放大", false, pal).Clicked() {
 			a.WorkbenchZoom = min(3, a.WorkbenchZoom+0.25)
@@ -394,45 +399,61 @@ func (a *App) nudgeWorkbenchFrame(delta, n int) {
 
 func (a *App) renderWorkbenchPrompt(c *ui.Context, pal SurfacePalette, bottom float32) {
 	ui.Column(c).FillWidth().Padding(8, 16, 12+bottom, 16).Gap(8).Children(func() {
+		a.renderWorkbenchComposer(c, pal)
 		if a.WorkbenchBusy {
+			return
+		}
+		ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+			if workbenchTextButton(c, "wb_new", "新动画", false, pal).Clicked() {
+				a.newWorkbenchAnimation()
+			}
+			if workbenchTextButton(c, "wb_history", "历史动画", false, pal).Clicked() {
+				a.toggleWorkbenchLibrary()
+			}
+			if workbenchTextButton(c, "wb_open_samples", "看样片", false, pal).Clicked() {
+				a.selectWorkbenchMode(workbenchRedBlack)
+			}
+		})
+	})
+}
+
+func (a *App) renderWorkbenchComposer(c *ui.Context, pal SurfacePalette) {
+	if a.WorkbenchBusy {
+		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "正在准备动画…").FontSize(FontBody).TextColor(pal.InkSecondary).Grow(1)
 			if workbenchTextButton(c, "wb_cancel", "取消", false, pal).Clicked() {
 				a.cancelWorkbench()
 			}
-			return
-		}
-		if a.WorkbenchNote != "" && a.WorkbenchArtifact.ID != "" {
-			ui.Text(c, a.WorkbenchNote).FontSize(FontMeta).TextColor(pal.InkSecondary)
-		}
-		if a.workbenchNeedsSettings || a.WorkbenchArtifact.ID == "" {
-			ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
-				if a.workbenchNeedsSettings && workbenchTextButton(c, "wb_ai_settings", "去 DeepSeek 设置", false, pal).Clicked() {
-					a.openSettingsPrompt(settingsPromptUnavailable, a.WorkbenchNote)
-				}
-				if a.WorkbenchArtifact.ID == "" && workbenchTextButton(c, "wb_example", "看样例", false, pal).Clicked() {
-					a.startWorkbenchExample()
-				}
-			})
-		}
-		placeholder, action := "例：用小球演示快速排序", "生成动画"
-		hint := "描述会发给 DeepSeek，生成的作品存本机。"
-		if a.WorkbenchArtifact.ID != "" {
-			placeholder, action = "想让哪儿变一变？", "按这句改"
-			hint = "改动和当前这一版会发给 DeepSeek，旧版不会覆盖。"
-		}
-		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
-			field := ui.TextInputBase(c.Key("workbench_draft"), &a.WorkbenchDraft).
-				Placeholder(placeholder).
-				PlaceholderColor(pal.InkMuted).
-				TextColor(pal.Ink).
-				FontSize(FontBody).
-				Label("想看什么，或想怎么改").
-				Grow(1).MinWidth(0)
-			clicked := workbenchTextButton(c, "wb_submit", action, true, pal).Clicked()
-			if field.Submitted() || clicked {
-				a.submitWorkbench()
+		})
+		return
+	}
+	if a.WorkbenchNote != "" {
+		ui.Text(c, a.WorkbenchNote).FontSize(FontMeta).TextColor(pal.InkSecondary)
+	}
+	if a.workbenchNeedsSettings {
+		ui.Row(c).FillWidth().Wrap().Gap(8).Children(func() {
+			if workbenchTextButton(c, "wb_ai_settings", "去 DeepSeek 设置", false, pal).Clicked() {
+				a.openSettingsPrompt(settingsPromptUnavailable, a.WorkbenchNote)
+			}
+			if a.WorkbenchArtifact.ID == "" && workbenchTextButton(c, "wb_example", "看样例", false, pal).Clicked() {
+				a.startWorkbenchExample()
 			}
 		})
-		ui.Text(c, hint).FontSize(FontCaption).TextColor(pal.InkMuted)
+	}
+	placeholder, action := "描述你想看的画面", "生成动画"
+	if a.WorkbenchArtifact.ID != "" {
+		placeholder, action = "想让哪儿变一变？", "按这句改"
+	}
+	ui.Row(c).FillWidth().Padding(6, 7, 6, 12).Gap(8).AlignItems(ui.Center).
+		Radius(12).Background(pal.Card).Border(1, pal.Border).Children(func() {
+		field := ui.TextInputBase(c.Key("workbench_draft"), &a.WorkbenchDraft).
+			Placeholder(placeholder).PlaceholderColor(pal.InkSecondary).
+			TextColor(pal.Ink).FontSize(FontBody).Label("想看什么，或想怎么改").
+			Grow(1).MinWidth(0)
+		clicked := workbenchTextButton(c, "wb_submit", action, true, pal).Clicked()
+		if field.Submitted() || clicked {
+			a.submitWorkbench()
+		}
 	})
 }
 

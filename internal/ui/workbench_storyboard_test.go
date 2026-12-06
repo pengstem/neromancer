@@ -89,7 +89,7 @@ func TestWorkbenchGeneratesPlaysAndReopensStoryboard(t *testing.T) {
 	if app.WorkbenchArtifact.ID != "" || !tt.HasText("生成动画") {
 		t.Fatal("starting a new animation should not edit the old one")
 	}
-	if err := tt.Click("作品"); err != nil {
+	if err := tt.Click("历史动画"); err != nil {
 		t.Fatal(err)
 	}
 	settleAudit(tt)
@@ -114,8 +114,18 @@ func TestWorkbenchGeneratesPlaysAndReopensStoryboard(t *testing.T) {
 		t.Fatal(err)
 	}
 	fresh.openWorkbench()
+	freshUI := newFastTester(fresh.RootView, 412, 892)
+	settleAudit(freshUI)
+	if err := freshUI.Click("历史动画"); err != nil {
+		t.Fatal(err)
+	}
+	settleAudit(freshUI)
+	if err := freshUI.Click("打开 让两个数排好队"); err != nil {
+		t.Fatal(err)
+	}
+	settleAudit(freshUI)
 	if fresh.WorkbenchArtifact.ID != id || fresh.WorkbenchStatus != domain.VisualReady {
-		t.Fatal("relaunch did not restore the saved animation offline")
+		t.Fatal("relaunch did not expose the saved animation offline")
 	}
 }
 

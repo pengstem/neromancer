@@ -174,8 +174,11 @@ type App struct {
 	TimelineDialHandle     ui.Handle
 
 	workbenchMode            workbenchMode
+	workbenchTab             int
+	workbenchHasHistory      bool
 	workbenchWeb             *mygo.WebView
 	workbenchWebError        string
+	workbenchWebReopenAt     time.Time
 	workbenchLibraryOpen     bool
 	workbenchLibrary         []domain.VisualArtifact
 	workbenchLibraryNote     string
@@ -224,6 +227,7 @@ func NewApp(deps Deps) (*App, error) {
 		Pulse:              newPulseViewState(),
 		OrbDial:            OrbDialState{HoverIdx: -1},
 		WorkbenchZoom:      1,
+		workbenchTab:       1,
 	}
 
 	if a.Deps.Visual == nil {

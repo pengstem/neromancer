@@ -3,29 +3,91 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>红黑树样片</title>
+<link rel="icon" href="data:,">
 <style>
-  html,body { margin:0; height:100%; background:#faf7f2; color:#302a24; font:14px system-ui,sans-serif; }
-  main { min-height:100%; display:grid; align-content:center; justify-items:center; gap:12px; }
-  video { width:100%; max-width:854px; max-height:72vh; background:#faf7f2; }
-  p { margin:0; padding:0 12px; text-align:center; }
-  @media (orientation: landscape) and (max-height: 480px) {
-    main { height:100%; grid-template-rows:minmax(0,1fr); position:relative; }
-    video { height:100%; max-height:none; object-fit:contain; }
-    p { position:absolute; bottom:4px; background:#faf7f2; }
-    p:not(.error) { display:none; }
+  :root { color-scheme:light; --canvas:#f2f3f6; --card:#fff; --soft:#f7f8fa; --line:#e3e5eb; --ink:#141519; --muted:#585c66; --accent:#c84b31; --warm:#fef5e6; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; color:var(--ink); background:var(--canvas); font:14px system-ui,sans-serif; }
+  main { display:grid; align-content:start; gap:10px; padding:0 16px 10px; }
+  .player { min-width:0; min-height:0; display:flex; flex-direction:column; background:var(--card); border:1px solid var(--line); border-radius:16px; overflow:hidden; }
+  .stage { min-height:0; background:#f6f2eb; }
+  video { display:block; width:100%; aspect-ratio:16/9; object-fit:contain; }
+  .transport { display:grid; grid-template-columns:auto 1fr; align-items:center; column-gap:10px; padding:2px 12px 8px; }
+  input[type=range] { grid-column:1/-1; width:100%; height:26px; margin:0; accent-color:var(--accent); }
+  .clock { font-variant-numeric:tabular-nums; color:var(--muted); }
+  button { border:0; color:inherit; font:inherit; cursor:pointer; }
+  button:focus-visible, input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  #play { min-height:38px; padding:0 14px; background:var(--ink); color:#fff; border-radius:19px; font-weight:650; }
+  button:disabled { opacity:.55; cursor:default; }
+  nav { min-width:0; display:flex; flex-direction:column; gap:7px; }
+  .chapter { min-height:41px; padding:7px 10px; display:flex; align-items:center; gap:9px; border:1px solid var(--line); border-radius:10px; background:var(--card); text-align:left; }
+  .chapter[aria-current=true] { background:var(--warm); border-color:#e8ae9f; font-weight:650; }
+  .number { color:var(--muted); font-variant-numeric:tabular-nums; font-size:12px; }
+  #note { grid-column:1/-1; margin:0; color:var(--muted); }
+  @media (orientation:landscape) and (min-width:570px) {
+    main { height:100%; grid-template-columns:minmax(0,1fr) minmax(145px,24%); grid-template-rows:minmax(0,1fr) auto; gap:12px; align-content:stretch; padding-bottom:2px; }
+    .stage { flex:1; }
+    video { height:100%; aspect-ratio:auto; }
+    nav { overflow:auto; padding:1px 0; }
   }
 </style>
 <main>
-  <video controls playsinline preload="metadata" aria-label="红黑树：插入、删除、左旋"></video>
-  <p id="note" role="status">插入、删除、左旋 · 约 22 秒 · 无声</p>
+  <section class="player" aria-label="视频播放器">
+    <div class="stage"><video playsinline preload="metadata" poster="./red-black-tree-cover.png" aria-label="红黑树：插入、删除、左旋"></video></div>
+    <div class="transport">
+      <input id="seek" type="range" min="0" max="22" value="0" step="0.05" aria-label="播放进度" disabled>
+      <button id="play" type="button" disabled>播放</button>
+      <span class="clock" id="clock">0:00 / 0:22</span>
+    </div>
+  </section>
+  <nav aria-label="视频章节">
+    <button type="button" class="chapter" data-at="0" aria-current="true" disabled><span class="number">01</span>插入 · 染色与右旋</button>
+    <button type="button" class="chapter" data-at="7.734" aria-current="false" disabled><span class="number">02</span>删除 · 补回黑高</button>
+    <button type="button" class="chapter" data-at="15.534" aria-current="false" disabled><span class="number">03</span>左旋 · 接回子树</button>
+  </nav>
+  <p id="note" role="status" hidden></p>
 </main>
 <script>
-  // Play a small bundled clip as a blob so seeking does not depend on the
-  // platform WebView forwarding HTTP range requests to the app protocol.
   const video = document.querySelector('video');
+  const play = document.querySelector('#play');
+  const seek = document.querySelector('#seek');
+  const clock = document.querySelector('#clock');
   const note = document.querySelector('#note');
-  const fail = () => { note.textContent = '这个网页组件没能播放样片。'; note.classList.add('error'); };
+  const chapters = [...document.querySelectorAll('.chapter')];
+  const positionKey = 'nero-red-black-position';
+  const resume = new URLSearchParams(location.search).get('resume') === '1';
+  const stamp = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+  const fail = () => { note.hidden = false; note.textContent = '样片没能播放，返回后再试一次。'; };
+  function update() {
+    const duration = video.duration;
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    seek.max = duration;
+    const at = video.currentTime;
+    seek.value = at;
+    clock.textContent = `${stamp(at)} / ${stamp(Math.round(duration))}`;
+    chapters.forEach((b, i) => b.setAttribute('aria-current', at >= Number(b.dataset.at) && (i === chapters.length - 1 || at < Number(chapters[i+1].dataset.at))));
+    play.textContent = video.paused ? '播放' : '暂停';
+  }
+  play.addEventListener('click', () => video.paused ? video.play().catch(fail) : video.pause());
+  seek.addEventListener('input', () => { video.currentTime = Number(seek.value); });
+  // Each chapter starts with a short fade. Park just past it so a paused
+  // chapter selection shows the actual tree, not an empty opening frame.
+  chapters.forEach(b => b.addEventListener('click', () => { video.currentTime = Number(b.dataset.at) + 0.45; update(); }));
+  ['timeupdate','play','pause','seeked','ended'].forEach(event => video.addEventListener(event, update));
+  video.addEventListener('timeupdate', () => {
+    try { localStorage.setItem(positionKey, String(video.currentTime)); } catch {}
+  });
+  video.addEventListener('loadedmetadata', () => {
+    let start = 0.45;
+    if (resume) {
+      try { start = Number(localStorage.getItem(positionKey)) || start; } catch {}
+    }
+    video.currentTime = Math.min(video.duration, Math.max(0, start));
+    [seek,play,...chapters].forEach(b => { b.disabled = false; });
+    update();
+  });
   video.addEventListener('error', fail);
+  // A local blob makes seeking independent of Android's HTTP range forwarding.
   fetch('./red-black-tree.mp4').then(response => {
     if (!response.ok) throw new Error('sample unavailable');
     return response.blob();

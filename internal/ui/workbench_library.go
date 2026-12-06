@@ -35,11 +35,16 @@ func (a *App) renderWorkbenchLibrary(c *ui.Context, pal SurfacePalette, bottom f
 	ui.Scroll(c).Key("workbench_library").Grow(1).AlignSelf(ui.Stretch).MinHeight(0).Margin(12, 16, 16+bottom, 16).
 		Radius(18).Clip().Background(pal.SoftPanel).Border(1, pal.Border).Children(func() {
 		ui.Column(c).FillWidth().Padding(14).Gap(8).Children(func() {
-			ui.Text(c, "我的作品").FontSize(FontTitle).Bold().TextColor(pal.Ink)
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Text(c, "历史动画").FontSize(FontTitle).Bold().TextColor(pal.Ink).Grow(1)
+				if workbenchTextButton(c, "wb_history_back", "返回动画", false, pal).Clicked() {
+					a.closeWorkbenchLibrary()
+				}
+			})
 			if a.workbenchLibraryNote != "" {
 				ui.Text(c, a.workbenchLibraryNote).TextColor(pal.InkSecondary)
 			} else if len(a.workbenchLibrary) == 0 {
-				ui.Text(c, "还没做过动画。点「新动画」试试。").TextColor(pal.InkSecondary)
+				ui.Text(c, "还没做过动画。返回就能开始做。").TextColor(pal.InkSecondary)
 			}
 			for _, art := range a.workbenchLibrary {
 				title := workbenchArtifactTitle(art)
