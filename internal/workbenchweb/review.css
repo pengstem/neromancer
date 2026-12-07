@@ -1,0 +1,26 @@
+.plane-review {
+  position: relative;
+  background: #fff;
+}
+
+.plane-review-editor { height: 100%; }
+
+/* Native actions own file handling. The embedded view only pans and zooms. */
+.plane-review .App-menu,
+.plane-review .App-bottom-bar,
+.plane-review .layer-ui__wrapper__footer,
+.plane-review .layer-ui__wrapper__top-right { display: none; }
+
+.plane-review-fit {
+  position: absolute;
+  z-index: 10;
+  right: 12px;
+  bottom: 10px;
+  min-height: 40px;
+  padding-inline: 13px;
+  border: 1px solid #e3e5eb;
+  border-radius: 10px;
+  background: #fff;
+  color: #585c66;
+  cursor: pointer;
+}

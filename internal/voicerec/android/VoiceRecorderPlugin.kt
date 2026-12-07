@@ -2,6 +2,7 @@ package dev.mygo
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -26,29 +27,38 @@ class VoiceRecorderPlugin : MyGoPlugin {
 
     override fun call(method: String, args: JSONObject, reply: PluginReply) {
         when (method) {
+            "requestPermission" -> requestPermission(reply)
             "start" -> start(reply)
             "stop" -> stop(reply)
             else -> reply.failure(PluginFailure("NoMethod", method))
         }
     }
 
+    private fun requestPermission(reply: PluginReply) {
+        PluginHost.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO)) { granted ->
+            if (granted) {
+                reply.success(JSONObject().put("granted", true))
+            } else {
+                reply.failure(PluginFailure("PermissionDenied", "请先允许使用麦克风"))
+            }
+        }
+    }
+
     private fun start(reply: PluginReply) {
+        if (PluginHost.context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            reply.failure(PluginFailure("PermissionDenied", "请先允许使用麦克风"))
+            return
+        }
         if (recording.get()) {
             reply.success(JSONObject().put("started", true))
             return
         }
-        PluginHost.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO)) { granted ->
-            if (!granted) {
-                reply.failure(PluginFailure("PermissionDenied", "请先授予麦克风录音权限后再使用语音速记"))
-                return@requestPermissions
-            }
-            try {
-                beginCapture()
-                reply.success(JSONObject().put("started", true))
-            } catch (e: Exception) {
-                cleanupRecorder()
-                reply.failure(PluginFailure("RecordFailed", e.message ?: e.toString()))
-            }
+        try {
+            beginCapture()
+            reply.success(JSONObject().put("started", true))
+        } catch (e: Exception) {
+            cleanupRecorder()
+            reply.failure(PluginFailure("RecordFailed", e.message ?: e.toString()))
         }
     }
 

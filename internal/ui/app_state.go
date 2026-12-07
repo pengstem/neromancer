@@ -47,6 +47,8 @@ type Deps struct {
 	Share    *service.ShareService
 	Timeline *service.TimelineService
 	Visual   service.VisualService
+	Diagram  *service.DiagramService
+	Plane    *service.PlaneReviewService
 	Manim    *service.ManimService
 }
 
@@ -178,6 +180,8 @@ type App struct {
 	workbenchWeb             *mygo.WebView
 	workbenchWebError        string
 	workbenchWebReopenAt     time.Time
+	planeDiagram             planeDiagramState
+	planeReview              planeReviewState
 	workbenchLibrary         []domain.VisualArtifact
 	workbenchClip            string
 	workbenchReleaseClip     func()
@@ -231,6 +235,12 @@ func NewApp(deps Deps) (*App, error) {
 
 	if a.Deps.Visual == nil {
 		a.Deps.Visual = service.NewDeepSeekVisualService(deps.Store, deps.AI)
+	}
+	if a.Deps.Diagram == nil {
+		a.Deps.Diagram = service.NewDiagramService(deps.AI)
+	}
+	if a.Deps.Plane == nil {
+		a.Deps.Plane = service.NewPlaneReviewService(deps.Store, deps.AI, deps.Config.ExportDir())
 	}
 
 	if deps.Share != nil {

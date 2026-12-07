@@ -12,7 +12,16 @@ const pluginID = "voicerec"
 
 // Start requests RECORD_AUDIO permission if needed and begins 16kHz PCM microphone capture.
 func Start(ctx context.Context) error {
-	return mygo.Native(pluginID).Call(ctx, "start", nil, nil)
+	native := mygo.Native(pluginID)
+	// Permission can outlive the caller. Wait for permission separately so a
+	// late grant cannot silently start recording after cancellation.
+	if err := native.Call(ctx, "requestPermission", nil, nil); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return native.Call(context.WithoutCancel(ctx), "start", nil, nil)
 }
 
 // Stop stops active microphone capture and returns the temporary WAV file path and duration.

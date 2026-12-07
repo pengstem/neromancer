@@ -37,21 +37,17 @@ func (a *App) renderWorkbenchModes(c *ui.Context, pal SurfacePalette) {
 	}
 	ui.Box(c).FillWidth().Padding(8, 16, 0, 16).Children(func() {
 		tabs := ui.TabsBase(c.Key("workbench_tools"), &a.workbenchTab, len(tools))
-		tabs.List.FillWidth().Padding(0, 4).Radius(12).Background(pal.Card).Children(func() {
+		tabs.List.FillWidth().Padding(4).Gap(4).Radius(14).Background(pal.Card).Children(func() {
 			for i, item := range tools {
-				active := a.workbenchTab == i
-				fg, weight := pal.InkSecondary, 500
-				if active {
-					fg, weight = ColorVermilion, 700
+				fg, bg, weight := pal.InkSecondary, pal.Card, 500
+				if a.workbenchTab == i {
+					fg, bg, weight = ColorVermilion, ColorDangerSoft, 700
 				}
-				tabs.Tab(i).Label(item.label).Grow(1).MinWidth(0).Height(44).Center().Children(func() {
+				tabs.Tab(i).Label(item.label).Grow(1).MinWidth(0).Height(40).Radius(10).Background(bg).Center().Children(func() {
 					ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, item.icon).Size(17, 17).TextColor(fg)
 						ui.Text(c, item.label).FontSize(FontBody).FontWeight(weight).TextColor(fg)
 					})
-					if active {
-						ui.Box(c).Absolute().Bottom(0).Left(20).Right(20).Height(2).Radius(1).Background(fg)
-					}
 				})
 			}
 		})
@@ -82,6 +78,10 @@ func (a *App) selectWorkbenchMode(mode workbenchMode) {
 }
 
 func (a *App) closeWorkbenchWeb() {
+	if a.workbenchMode == workbenchPlane {
+		a.cancelPlaneDiagram()
+		a.closePlaneReview()
+	}
 	if a.workbenchWeb != nil {
 		a.workbenchWeb.Destroy()
 		a.workbenchWeb = nil
@@ -99,10 +99,8 @@ func (a *App) loadWorkbenchWeb(resume bool) {
 		a.workbenchWebError = "当前窗口打不开这个工具。"
 		return
 	}
-	src := "/index.html#sketch"
-	if a.workbenchMode == workbenchModel {
-		src = "/index.html#model"
-	}
+	// The Android app protocol cannot follow FileServer's /index.html redirect.
+	src := workbenchToolURL(a.workbenchMode, phonePlaneReview)
 	if a.workbenchMode.isVideo() {
 		src = "/samples/red-black-tree.html"
 		query := url.Values{}
@@ -156,11 +154,26 @@ func (a *App) renderWorkbenchWebPane(c *ui.Context, pal SurfacePalette) {
 	}
 }
 
+func workbenchToolURL(mode workbenchMode, phone bool) string {
+	if mode == workbenchModel {
+		return "/#model"
+	}
+	if mode == workbenchPlane && phone {
+		return "/#review"
+	}
+	return "/#sketch"
+}
+
 func (a *App) renderWorkbenchWeb(c *ui.Context, pal SurfacePalette, bottom float32) {
 	a.renderWorkbenchWebPane(c, pal)
-	message := "Excalidraw · 草稿存在本机，重要作品请从菜单导出。"
-	if a.workbenchMode == workbenchModel {
-		message = "混元生 3D 尚未接入，当前只能预览内置样例。"
+	if a.workbenchMode == workbenchPlane {
+		if phonePlaneReview {
+			a.renderPlaneReview(c, pal)
+		} else {
+			a.renderPlaneComposer(c, pal, false)
+		}
+		return
 	}
-	ui.Text(c, message).Padding(8, 16, 10+bottom, 16).FontSize(FontMeta).TextColor(pal.InkSecondary)
+	ui.Text(c, "混元生 3D 尚未接入，当前只能预览内置样例。").
+		Padding(8, 16, 10+bottom, 16).FontSize(FontMeta).TextColor(pal.InkSecondary)
 }

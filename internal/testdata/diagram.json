@@ -1,0 +1,14 @@
+{
+  "title": "BFS 怎么走",
+  "nodes": [
+    {"id":"start","label":"起点入队","shape":"ellipse","color":"teal","col":0,"row":0},
+    {"id":"pop","label":"取出队首","shape":"box","color":"blue","col":0,"row":1},
+    {"id":"next","label":"还有没访问的邻居？","shape":"diamond","color":"gold","col":0,"row":2},
+    {"id":"add","label":"标记并入队","shape":"box","color":"blue","col":1,"row":2}
+  ],
+  "edges": [
+    {"from":"start","to":"pop"},
+    {"from":"pop","to":"next"},
+    {"from":"next","to":"add","label":"有"}
+  ]
+}

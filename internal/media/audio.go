@@ -100,9 +100,14 @@ func (m *Manager) CanRecord() bool {
 
 // StartRecording starts capturing 16kHz 16-bit mono PCM WAV compatible with DeepSeek /v1/tools/asr.
 func (m *Manager) StartRecording() (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return m.StartRecordingContext(ctx)
+}
+
+// StartRecordingContext allows a view to cancel a pending microphone permission request.
+func (m *Manager) StartRecordingContext(ctx context.Context) (string, error) {
 	if runtime.GOOS == "android" {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
 		if err := voicerec.Start(ctx); err != nil {
 			return "", err
 		}

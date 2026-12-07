@@ -32,6 +32,9 @@ func (a *App) renderWorkbench(c *ui.Context) {
 	}
 	pal := a.Palette()
 	top, right, bottom, left := c.SafeArea()
+	if !a.SettingsModalOpen && a.workbenchMode == workbenchPlane && a.planeReview.panel != planeReviewCanvas && c.Shortcut(0, ui.KeyEscape) {
+		a.closePlaneReview()
+	}
 	if !a.SettingsModalOpen && (a.WorkbenchFull || a.workbenchMode.isVideo()) && c.Shortcut(0, ui.KeyEscape) {
 		if a.WorkbenchFull && a.workbenchMode.isVideo() {
 			a.setWorkbenchVideoLandscape(false, c.Now())

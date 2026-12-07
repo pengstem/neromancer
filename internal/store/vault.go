@@ -30,6 +30,7 @@ type vaultData struct {
 	TimelineAxes  map[string]domain.TimelineAxis   `json:"timeline_axes,omitempty"`
 	TimelineCards []domain.TimelineCard            `json:"timeline_cards,omitempty"`
 	Visuals       map[string]domain.VisualArtifact `json:"visuals,omitempty"`
+	PlaneNotes    []domain.PlaneNote               `json:"plane_notes,omitempty"`
 }
 
 func newVaultData() vaultData {
