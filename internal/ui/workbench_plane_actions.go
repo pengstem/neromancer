@@ -100,8 +100,10 @@ func (a *App) openPlanePanel(panel planeReviewPanel) {
 
 func (a *App) closePlaneReview() {
 	s := &a.planeReview
-	if s.playingPath != "" && a.Deps.Media.IsPlayingPath(s.playingPath) {
-		a.Deps.Media.StopAudio()
+	if m := a.Deps.Media; m != nil && s.playingPath != "" {
+		if _, playing := m.PlaybackProgress(s.playingPath); playing {
+			m.StopAudio()
+		}
 	}
 	s.playingPath, s.panel, s.note = "", planeReviewCanvas, ""
 	if s.recordStart != nil {
@@ -261,17 +263,17 @@ func (a *App) playPlaneNote(path string) {
 	if s.busy || s.recording || path == "" || m == nil {
 		return
 	}
-	if m.IsPlayingPath(path) {
+	if _, playing := m.PlaybackProgress(path); playing {
 		m.StopAudio()
 		s.playingPath = ""
 		return
 	}
 	s.note = ""
-	a.runPlaneReviewTask(10*time.Second, func(context.Context) error { return m.PlayAudio(path) }, func(err error) {
+	a.runPlaneReviewTask(10*time.Second, func(ctx context.Context) error { return m.PlayAudio(ctx, path, 0) }, func(err error) {
 		if err != nil {
 			s.note = "没能播放这条录音。"
 		} else if s.panel != planeReviewNotes {
-			if m.IsPlayingPath(path) {
+			if _, playing := m.PlaybackProgress(path); playing {
 				m.StopAudio()
 			}
 		} else {

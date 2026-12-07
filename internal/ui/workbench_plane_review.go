@@ -135,8 +135,10 @@ func (a *App) renderPlaneNote(c *ui.Context, pal SurfacePalette, note domain.Pla
 		}
 		ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Center).Children(func() {
 			label := "播放"
-			if a.Deps.Media != nil && a.Deps.Media.IsPlayingPath(note.AudioPath) {
-				label = "停止"
+			if m := a.Deps.Media; m != nil {
+				if _, playing := m.PlaybackProgress(note.AudioPath); playing {
+					label = "停止"
+				}
 			}
 			if workbenchTextButton(c, "plane_note_play", label, false, pal).Disabled(s.busy || s.recording).Clicked() {
 				a.playPlaneNote(note.AudioPath)

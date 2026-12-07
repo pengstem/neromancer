@@ -7,11 +7,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pengstem/neromancer/internal/domain"
 )
 
-func chatJSONClient(t *testing.T, reply string, wantPromptPart string) *Client {
+func chatJSONClient(t *testing.T, reply string, wantPromptPart string, wantUserParts ...string) *Client {
 	t.Helper()
 	c := NewClient("https://api.example.com", "sk-test", "deepseek-chat")
 	c.http.Transport = chatTestTransport(func(r *http.Request) (*http.Response, error) {
@@ -25,6 +26,12 @@ func chatJSONClient(t *testing.T, reply string, wantPromptPart string) *Client {
 		prompt, _ := req.Messages[0].Content.(string)
 		if !strings.Contains(prompt, "json") || !strings.Contains(prompt, wantPromptPart) {
 			t.Fatalf("prompt missing required words: %s", prompt)
+		}
+		user, _ := req.Messages[1].Content.(string)
+		for _, part := range wantUserParts {
+			if !strings.Contains(user, part) {
+				t.Errorf("user prompt missing %q: %s", part, user)
+			}
 		}
 		w := httptest.NewRecorder()
 		_, _ = w.WriteString(`{"choices":[{"finish_reason":"stop","message":{"content":` + jsonString(reply) + `}}]}`)
@@ -56,10 +63,14 @@ func TestSplitTimelineRequiresVerbatimCover(t *testing.T) {
 	}
 }
 
-func TestAnswerTimelineDoesNotAskToCiteEvidence(t *testing.T) {
-	c := chatJSONClient(t, `{"answer":"先把已经顺的音阶留住。"}`, "不要标出证据")
+func TestAnswerTimelineReadsDatedOriginals(t *testing.T) {
+	c := chatJSONClient(t, `{"answer":"先把已经顺的音阶留住。"}`, "不要标出证据", "2026-03-04 09:00 · 今天把音阶弹顺了。", "2026-03-02 09:00 · 今天还弹不顺。")
 	axes := []domain.TimelineAxis{{ID: "a", Name: "学钢琴"}}
-	cards := []domain.TimelineCard{{ID: "c", AxisID: "a", Body: "今天把音阶弹顺了。", Title: "不要用这句标题"}}
+	when := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
+	cards := []domain.TimelineCard{
+		{ID: "c", AxisID: "a", Body: "今天把音阶弹顺了。", Title: "不要用这句标题", CapturedAt: when},
+		{ID: "b", AxisID: "a", Body: "今天还弹不顺。", CapturedAt: when.Add(-48 * time.Hour)},
+	}
 	got, err := c.AnswerTimeline(context.Background(), "我下一步可以怎么学", axes, cards)
 	if err != nil || got != "先把已经顺的音阶留住。" {
 		t.Fatalf("got %q err=%v", got, err)

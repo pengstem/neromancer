@@ -3,8 +3,6 @@ package ui
 import (
 	"context"
 	"fmt"
-	"hash/fnv"
-	"math"
 	"os"
 	"strings"
 
@@ -286,37 +284,7 @@ func (a *App) renderEvidenceModal(c *ui.Context) {
 								}
 
 								if item.Modality == "voice" || item.AudioPath != "" {
-									ui.Row(c).FillWidth().Gap(10).Padding(8, 10).Radius(RadiusControl).
-										Background(pal.SoftPanel).Border(1, pal.Border.Alpha(0.65)).AlignItems(ui.Center).
-										Children(func() {
-											playing := a.Deps.Media != nil && a.Deps.Media.IsPlayingPath(item.AudioPath)
-											playLabel := "播放原声"
-											playIcon := IconPlay
-											if playing {
-												playLabel = "停止播放"
-												playIcon = IconStop
-											}
-											if PillAction(c, "play_"+item.ID, playIcon, playLabel, false).Shrink(0).Clicked() {
-												if playing {
-													a.dismissBanner()
-												} else if err := a.Deps.Media.PlayAudio(item.AudioPath); err != nil {
-													a.setErrorBanner(err.Error())
-												} else {
-													a.setBanner(playbackBannerText)
-												}
-											}
-
-											evID := item.ID
-											barCol := pal.Accent.Alpha(0.78)
-											ui.Box(c).Grow(1).Height(26).MinWidth(60).Draw(func(p *ui.Painter, r ui.Rect) {
-												drawEvidenceWaveform(p, r, evID, barCol)
-											})
-
-											if item.DurationMs > 0 {
-												ui.Textf(c, "%.1fs", float64(item.DurationMs)/1000.0).
-													FontSize(FontCaption).FontWeight(500).TextColor(pal.InkMuted).Shrink(0)
-											}
-										})
+									a.renderEvidenceAudio(c, pal, item)
 								}
 
 								if item.ImagePath != "" {
@@ -372,32 +340,6 @@ func detailModalityMeta(modality string) (*ui.SVG, string) {
 		return IconQuill, "涂鸦"
 	default:
 		return IconArchive, "文字"
-	}
-}
-
-func drawEvidenceWaveform(p *ui.Painter, r ui.Rect, seedID string, col ui.Color) {
-	const bars = 24
-	if r.W < 24 || r.H < 8 {
-		return
-	}
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(seedID))
-	seed := h.Sum32()
-
-	step := r.W / float32(bars)
-	barW := max(float32(2.0), min(float32(3.5), step*0.56))
-	cy := r.Y + r.H/2
-
-	for i := 0; i < bars; i++ {
-		// Deterministic pseudo-random wave with natural speech cadence envelope
-		seed = seed*1664525 + 1013904223
-		rand01 := float64(seed&0xFFFF) / 65535.0
-		t := float64(i) / float64(bars-1)
-		env := 0.55 + 0.45*math.Sin(t*math.Pi)
-		wave := 0.25 + 0.70*rand01*env
-		barH := max(float32(4.0), r.H*float32(wave))
-		x := r.X + float32(i)*step + (step-barW)/2
-		p.Fill(ui.Rect{X: x, Y: cy - barH/2, W: barW, H: barH}, col, barW/2)
 	}
 }
 

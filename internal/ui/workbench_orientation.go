@@ -26,7 +26,7 @@ func (a *App) syncWorkbenchOrientation() {
 	if landscape {
 		mygo.SetOrientations(mygo.OrientationLandscape)
 	} else {
-		mygo.SetOrientations(mygo.OrientationAny)
+		mygo.SetOrientations(mygo.OrientationPortrait)
 	}
 }
 

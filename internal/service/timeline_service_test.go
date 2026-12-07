@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -20,7 +21,7 @@ func TestPlaceJoinsSameEventAndInheritsPlace(t *testing.T) {
 	}
 	replies := []string{
 		`{"segments":[{"text":"今天把音阶弹顺了。","event_name":"学钢琴","title":"手终于顺了"},{"text":"乐谱看了一眼。","event_name":"读谱","title":"谱子也翻了"}]}`,
-		`{"segments":[{"text":"又弹了一遍音阶。","event_name":"学钢琴","title":"又顺了一点"}]}`,
+		`{"segments":[{"text":"又弹了一遍音阶。","event_name":"学 钢琴","title":"又顺了一点"}]}`,
 	}
 	client := NewTimelineService(st, scriptedClient(t, replies))
 	when := time.Date(2026, 3, 4, 9, 0, 0, 0, time.UTC)
@@ -49,8 +50,8 @@ func TestPlaceJoinsSameEventAndInheritsPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if second[0].AxisID != first[0].AxisID {
-		t.Fatalf("same event name should join, got %s want %s", second[0].AxisID, first[0].AxisID)
+	if second[0].AxisID != first[0].AxisID || second[0].EventName != first[0].EventName {
+		t.Fatalf("same event should use the original axis and name, got %+v", second[0])
 	}
 	axes, err := st.ListAxes()
 	if err != nil || len(axes) != 2 {
@@ -79,7 +80,23 @@ func scriptedClient(t *testing.T, replies []string) *ai.Client {
 	n := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if n >= len(replies) {
-			t.Fatalf("unexpected extra AI call")
+			t.Error("unexpected extra AI call")
+			http.Error(w, "unexpected call", http.StatusBadRequest)
+			return
+		}
+		var req struct {
+			Messages []struct{ Content string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) != 2 {
+			t.Errorf("invalid chat request: %v", err)
+			http.Error(w, "invalid chat request", http.StatusBadRequest)
+			return
+		}
+		if n == 1 {
+			events, _, _ := strings.Cut(req.Messages[1].Content, "\n\n")
+			if !strings.HasPrefix(events, "【已有事件】") || !strings.Contains(events, "\"学钢琴\"") {
+				t.Errorf("follow-up did not get the existing event: %s", req.Messages[1].Content)
+			}
 		}
 		body := replies[n]
 		n++

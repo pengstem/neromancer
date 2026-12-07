@@ -31,11 +31,19 @@ func (s *TimelineService) Place(ctx context.Context, ev domain.RawEvidence) ([]d
 	if s.ai == nil || !s.ai.Configured() {
 		return nil, ai.ErrMissingAPIKey
 	}
-	chunks, transcript, err := s.transcriptOf(ctx, ev)
+	ev, chunks, err := transcribeSavedEvidence(ctx, s.store, s.ai, ev)
 	if err != nil {
 		return nil, err
 	}
-	segments, err := s.ai.SplitTimeline(ctx, transcript, chunks)
+	axes, err := s.store.ListAxes()
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(axes))
+	for _, axis := range axes {
+		names = append(names, axis.Name)
+	}
+	segments, err := s.ai.SplitTimeline(ctx, strings.TrimSpace(ev.RawText), chunks, names...)
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +64,7 @@ func (s *TimelineService) Place(ctx context.Context, ev domain.RawEvidence) ([]d
 			AxisID:       axis.ID,
 			EvidenceID:   ev.ID,
 			Title:        seg.Title,
-			EventName:    seg.EventName,
+			EventName:    axis.Name,
 			Place:        strings.TrimSpace(ev.Scene.Location),
 			Body:         seg.Text,
 			ImagePath:    image,
@@ -73,26 +81,6 @@ func (s *TimelineService) Place(ctx context.Context, ev domain.RawEvidence) ([]d
 		made = append(made, card)
 	}
 	return made, nil
-}
-
-func (s *TimelineService) transcriptOf(ctx context.Context, ev domain.RawEvidence) ([]domain.TranscriptChunk, string, error) {
-	if text := strings.TrimSpace(ev.RawText); text != "" {
-		chunks := []domain.TranscriptChunk{{StartMs: 0, Text: text}}
-		joined, _ := domain.JoinTranscript(chunks)
-		return chunks, joined, nil
-	}
-	if strings.TrimSpace(ev.AudioPath) == "" {
-		return nil, "", fmt.Errorf("这段还没有文字，切不开")
-	}
-	chunks, durationMs, err := s.ai.TranscribeChunks(ctx, ev.AudioPath)
-	if err != nil {
-		return nil, "", err
-	}
-	joined, _ := domain.JoinTranscript(chunks)
-	if err := s.store.FillEvidenceTranscript(ev.ID, joined, durationMs); err != nil {
-		return nil, "", err
-	}
-	return chunks, joined, nil
 }
 
 func (s *TimelineService) axisFor(eventName string, now time.Time) (domain.TimelineAxis, error) {

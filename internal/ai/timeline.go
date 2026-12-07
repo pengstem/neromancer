@@ -12,13 +12,15 @@ import (
 const splitTimelineSystemPrompt = `你在帮用户把一段刚记下的话按话题切开。切开的是文字，不是录音文件。
 每一段必须是原文里连续的原句，一个字都不要改，不要润色，不要省略，也不要调换顺序。拼回去要能盖住全文，段与段之间只允许原文里本来就有的空白。
 每段再给一个事件名，用来决定它进哪一根时间线。事件名短、具体、像这件事本身，不要写成公文。
-再给一句口语标题，只为了让卡片不那么乏味。这句标题不要从原文里挑，也不要复述原文。
+【已有事件】是用户之前记录过的事件名。如果这段在讲同一件事，原样用已有名字；确实是新事件时才起新名字。
+再给一句短的口语标题，点出用户当时提到的进展或状态。原文没提到变化时，不要猜测，也不要替用户评价结果。
 必须输出 json，例如：
-{"segments":[{"text":"今天把音阶弹顺了。","event_name":"学钢琴","title":"家人们谁懂啊这手终于顺了"}]}`
+{"segments":[{"text":"今天把音阶弹顺了。","event_name":"学钢琴","title":"音阶终于弹顺了"}]}`
 
 const timelineAnswerSystemPrompt = `你在跟用户聊天，看的是他各条时间线上的原话。
 用口语回答这一次问题。不要标出证据在哪一条、第几段、哪个文件。不要引用编号。
 生成的卡片标题、摘要和方案都不是原话，回答时不要拿它们当事实。
+如果用户问一件事怎么变了，按记录时间比较当时说的话。原话看不出变化时就直接说。
 必须输出 json，例如：{"answer":"钢琴这边可以先把已经顺的音阶留住，下一小步只加一个新调。"}`
 
 const portraitSystemPrompt = `你在用用户自己的原话写一段人物画像。必须用户这次明确允许才写，这一次是允许了的。
@@ -38,11 +40,16 @@ type TimelineSegment struct {
 }
 
 // SplitTimeline asks for topic slices and keeps only a split that still tiles the original text.
-func (c *Client) SplitTimeline(ctx context.Context, transcript string, chunks []domain.TranscriptChunk) ([]TimelineSegment, error) {
+func (c *Client) SplitTimeline(ctx context.Context, transcript string, chunks []domain.TranscriptChunk, eventNames ...string) ([]TimelineSegment, error) {
 	if strings.TrimSpace(transcript) == "" {
 		return nil, fmt.Errorf("这段还没有文字，切不开")
 	}
-	raw, err := c.chatJSON(ctx, splitTimelineSystemPrompt, "【全文】\n"+transcript)
+	prompt := "【全文】\n" + transcript
+	if len(eventNames) > 0 {
+		names, _ := json.Marshal(eventNames)
+		prompt = "【已有事件】\n" + string(names) + "\n\n" + prompt
+	}
+	raw, err := c.chatJSON(ctx, splitTimelineSystemPrompt, prompt)
 	if err != nil {
 		return nil, err
 	}
@@ -100,6 +107,9 @@ func (c *Client) AnswerTimeline(ctx context.Context, question string, axes []dom
 		var lines []string
 		for _, card := range onAxis {
 			if body := strings.TrimSpace(card.Body); body != "" {
+				if !card.CapturedAt.IsZero() {
+					body = card.CapturedAt.Format("2006-01-02 15:04") + " · " + body
+				}
 				lines = append(lines, body)
 			}
 		}

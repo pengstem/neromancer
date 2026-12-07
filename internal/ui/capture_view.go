@@ -998,7 +998,17 @@ func (a *App) submitQuickCapture(targetNodeID string) {
 	a.TriggerGlobeCaptureRipple(out.Node)
 
 	if strings.TrimSpace(targetNodeID) != "" {
-		a.setBanner(fmt.Sprintf("已归入：《%s》", out.Node.Title))
+		if out.Evidence.AudioPath != "" && out.Evidence.RawText == "" && a.Deps.AI != nil && a.Deps.AI.Configured() {
+			a.RunAsync("正在给录音转文字…", func(ctx context.Context) error {
+				if _, err := a.Deps.Capture.TranscribeEvidence(ctx, out.Evidence); err != nil {
+					return err
+				}
+				a.Dispatch(func() { a.setBanner(fmt.Sprintf("已归入：《%s》", out.Node.Title)) })
+				return nil
+			})
+		} else {
+			a.setBanner(fmt.Sprintf("已归入：《%s》", out.Node.Title))
+		}
 		return
 	}
 
@@ -1020,6 +1030,9 @@ func (a *App) submitQuickCapture(targetNodeID string) {
 			fresh := ev
 			if got, err := a.Deps.Store.GetEvidence(ev.ID); err == nil {
 				fresh = got
+			}
+			if placeErr != nil && fresh.AudioPath != "" && strings.TrimSpace(fresh.RawText) == "" {
+				return placeErr
 			}
 			organized, mergedInto, orgErr := a.Deps.Capture.OrganizeEvidenceIntoCatalog(ctx, fresh, nodeID)
 			a.Dispatch(func() {
